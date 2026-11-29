@@ -18,7 +18,7 @@ Generated UTC: `2026-10-04T09:20:57Z`
 - `repo_root`: `3` files, `1683` bytes
 - `runtime_assets`: `3` files, `29691` bytes
 - `scripts`: `18` files, `76227` bytes
-- `sft`: `46` files, `655508` bytes
+- `sft`: `46` files, `655426` bytes
 - `src`: `89` files, `1290396` bytes
 - `tests`: `57` files, `503940` bytes
 - `third_party`: `5` files, `126026` bytes
@@ -178,7 +178,7 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | `sft/data_generation/search_sft_teacher/answer_utils.py` | 4716 | `fd025c137fc60ba8567af789ef614d57ed51b0cd1e5b58c5b0a54b0bfb70302a` |
 | `sft/data_generation/search_sft_teacher/batched_retriever.py` | 3725 | `d726dd5772a13357731f4b1e4edb4aa6d5fabbe08e65d2ed079d48ecddb5fc1c` |
 | `sft/data_generation/search_sft_teacher/build_sft_2600_release.py` | 16660 | `2d3d677a8eee67941bfe097ad07cd5394a9fbb657bb9791b016b64ce95748db6` |
-| `sft/data_generation/search_sft_teacher/controlled_rollout.py` | 30502 | `b38bf83b7dbd99a94688abe29e0c4d91cdd70fed53845cd6c2704661f49bb109` |
+| `sft/data_generation/search_sft_teacher/controlled_rollout.py` | 30420 | `32902fc36107fb6b40655a7ad33a01f2f3533a55dda04902eead1642623328ef` |
 | `sft/data_generation/search_sft_teacher/deepseek_client.py` | 26111 | `ff68456926c18ec0cbbd51cd0ee7645dbdf5c947df7a3b1fc1c1eac2e9946598` |
 | `sft/data_generation/search_sft_teacher/deepseek_key.py` | 10183 | `91bd6add471f016647cb79f13fe706232196d637757817a511cabfd3c36f3a71` |
 | `sft/data_generation/search_sft_teacher/deepseek_rollout.py` | 43761 | `7e42ad999a2064c0f660b68fecb7c25c8ba78d768848623a6c8e223bf9e916a0` |

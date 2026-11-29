@@ -155,7 +155,6 @@ def evidence_citations(reason: str, search_count: int, *, required: bool = True)
 
 
 def training_final_action(raw_action: str, search_count: int) -> str:
-    """Normalize the training summary by source; keep the raw action in audit."""
     _, answer = parse_action(raw_action, "answer")
     summary = RETRIEVED_FINAL_THINK if search_count else DIRECT_FINAL_THINK
     result = f"<think>{summary}</think><answer>{canonical_answer(answer)}</answer>"
