@@ -11,14 +11,14 @@ Generated UTC: `2026-10-04T09:20:57Z`
 - `assets`: `11` files, `842971` bytes
 - `configs`: `24` files, `45955` bytes
 - `docs`: `8` files, `165973` bytes
-- `documentation`: `4` files, `58811` bytes
+- `documentation`: `4` files, `58611` bytes
 - `dpo`: `8` files, `96793` bytes
 - `environment`: `6` files, `15223` bytes
 - `recipes`: `2` files, `5883` bytes
 - `repo_root`: `3` files, `1683` bytes
 - `runtime_assets`: `3` files, `29691` bytes
 - `scripts`: `18` files, `76227` bytes
-- `sft`: `46` files, `657404` bytes
+- `sft`: `46` files, `655508` bytes
 - `src`: `89` files, `1290396` bytes
 - `tests`: `57` files, `503940` bytes
 - `third_party`: `5` files, `126026` bytes
@@ -88,7 +88,7 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | path | bytes | sha256 |
 |---|---:|---|
 | `EXTERNAL_ASSETS.md` | 7853 | `8869d1dc5bd8cfc00991a376b47be389035b5c6401127bcd18bb5c9022403a7a` |
-| `README.md` | 41409 | `60a3f462847aeb3823184ef8bfb8701f1813859e419b33965d6bca992f198f70` |
+| `README.md` | 41209 | `40fc026e3b54be5d4eb8b9e94d029ed2c580340447692fa0a5cc1660ded2462d` |
 | `THIRD_PARTY_NOTICES.md` | 6098 | `f5eb49726de47e3ad7b3897840482d5aee7c854fc1921465e77cf8ff03dae682` |
 | `TRAINING_REPRODUCTION.md` | 3451 | `0c90f5a5d676e3d5997e6b946b9994863b28a0d5483509c27345c64ac88666fb` |
 
@@ -167,14 +167,14 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | path | bytes | sha256 |
 |---|---:|---|
 | `sft/ATTRIBUTION.md` | 3643 | `1f690b238f77cc3ff112a8bb8404a5fe5806d20128d9214d40743857299fc038` |
-| `sft/README.md` | 17786 | `21951d5af9b5ae162c8a1f5e60d516e40afafa9b42792926bf1bc4cbcd5eebc8` |
+| `sft/README.md` | 17166 | `de48ff839a7bd3618b9e490755a3f76684136aa8a5a21ab5ad0c07aca7042a51` |
 | `sft/checksums.sha256` | 424 | `5c8428bfc4ee9a05efb31cb3e29cf969a7c6c4671f1eef7c25b3cd40461558af` |
 | `sft/configs/ds_zero3_bf16.json` | 569 | `41e04c1a169b122eb058f1018edba49648f8c1ebd8f732751c279e10d0d981f9` |
 | `sft/data_generation/run_teacher_rollout.sh` | 1906 | `0b4af6b685ed6ddcd0df4196f0d40d68742f8fac8b37822d7cd35c06eee7af54` |
 | `sft/data_generation/search_sft_hybrid_v1/build_bm25_index.py` | 9938 | `789a3a8df399c73e8d85346f7fc683c8a154301323684f8bd6a56bad6482f17f` |
 | `sft/data_generation/search_sft_hybrid_v1/hybrid_retriever_v1.py` | 18419 | `a5ebc811807bae6a697688454ce37f63796c6477e4fa635598ea71fcc0c6c775` |
-| `sft/data_generation/search_sft_teacher/DATASET_PROVENANCE.md` | 4087 | `d1cdebd6e45a10c020dd94cf4b3b5a2c64d75fa497a4af19e6df109b78cbb6a7` |
-| `sft/data_generation/search_sft_teacher/README.md` | 69612 | `c5ede6dd88a273e48f3bbc1be54bea48fa8bda1c4c1d82aeeb802169b8737e0a` |
+| `sft/data_generation/search_sft_teacher/DATASET_PROVENANCE.md` | 3987 | `157668c3ba4d85f7365560b664c403a8e5f24dc6240fc42c696726b5984f32cf` |
+| `sft/data_generation/search_sft_teacher/README.md` | 68436 | `754d29799bb38184953258c9242c9acf81ab372772ca1ea54c85cbfb49e44a1d` |
 | `sft/data_generation/search_sft_teacher/answer_utils.py` | 4716 | `fd025c137fc60ba8567af789ef614d57ed51b0cd1e5b58c5b0a54b0bfb70302a` |
 | `sft/data_generation/search_sft_teacher/batched_retriever.py` | 3725 | `d726dd5772a13357731f4b1e4edb4aa6d5fabbe08e65d2ed079d48ecddb5fc1c` |
 | `sft/data_generation/search_sft_teacher/build_sft_2600_release.py` | 16660 | `2d3d677a8eee67941bfe097ad07cd5394a9fbb657bb9791b016b64ce95748db6` |

@@ -372,8 +372,7 @@ canonical answer. The canonical answer is the first ground-truth alias:
 canonical_answer = aliases[0]
 ```
 
-The teacher-forced target follows the prefix's retrieval state, matching the
-two fixed final-answer schemas taught in [SFT](sft/README.md#final-answer-schema-and-rl-alignment):
+The teacher-forced target follows the prefix's retrieval state.
 
 Before any retrieval (prefix zero, also the sole prefix for direct answers):
 
@@ -431,8 +430,7 @@ keep the retrieved-evidence scaffold. A zero-search trajectory has only its
 prior-knowledge baseline and no retrieval IG increment.
 
 The mean-log-probability difference follows [IGPO Section 3.2](https://arxiv.org/html/2510.14967v2#S3.SS2).
-Selecting the scaffold by retrieval state is an AetherSearch extension that
-aligns scoring with its SFT answer formats.
+AetherSearch extends this definition by selecting the scaffold by retrieval state.
 
 This reward definition is versioned as
 `exact_ig_state_conditioned_fp32_no_anchor_v5`. Old checkpoint reward state and

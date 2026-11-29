@@ -50,13 +50,12 @@ and [`hybrid_retrieval_server.py`](https://github.com/Muradil-mamat-211/AetherSe
 
 The model-written SEARCH action is preserved as received after validation;
 the controller does not synthesize search think or query text. For a retrieved
-FINAL, the controller validates the raw answer against visible evidence and
-then normalizes only its training `<think>` to
-`The retrieved evidence now supports the answer.` The unmodified raw final
-action and retrieval receipts remain in the checkpoint. Direct answers are
-parseable for internal audit only; no fake `<information>` is added and they
-are excluded from the training export. DeepSeek private `reasoning_content` is replayed for tool-call
-continuation but never exported as student training text.
+FINAL, the controller validates the raw answer against visible evidence. The
+unmodified raw final action and retrieval receipts remain in the checkpoint.
+Direct answers are parseable for internal audit only; no fake `<information>`
+is added and they are excluded from the training export. DeepSeek private
+`reasoning_content` is replayed for tool-call continuation but never exported
+as student training text.
 
 Structural validation and answer overlap do not prove that a passage supports
 the requested relationship. Every new candidate remains pending until explicit

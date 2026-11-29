@@ -96,29 +96,15 @@ is present. `single_search` has exactly one search/information turn.
 
 ### Final-Answer Schema and RL Alignment
 
-Final answer turns use fixed, retrieval-state-dependent summaries:
-
-```text
-direct_answer:
-<think>Reliable prior knowledge is sufficient to answer.</think><answer>{answer}</answer>
-
-single_search / multi_search:
-<think>The retrieved evidence now supports the answer.</think><answer>{answer}</answer>
-```
-
-These are the same scaffolds used by RL Exact-IG teacher-forced scoring.
+RL Exact-IG uses two teacher-forced [target schemas](../README.md#3-retrieval-information-gain).
 The no-retrieval baseline (including a direct-answer trajectory and the prefix
 before the first search) uses the prior-knowledge scaffold. Prefixes after a
-retrieved observation use the retrieved-evidence scaffold. SFT teaches this
-consistent output format so scoring context and learned answer format align;
-it does not guarantee exact formatting on every generated answer.
+retrieved observation use the retrieved-evidence scaffold.
 
-RL scores only the canonical-answer covering token span, not the fixed think
-text itself. With these state-dependent scaffolds, the first IG difference
-includes both the evidence change and the scaffold change; it is not a
-fixed-scaffold estimate of evidence gain alone. Later retrieval increments use
-the same retrieved-evidence scaffold. Zero-search trajectories have a baseline
-score but no retrieval IG increment. See [RL information gain](../README.md#3-retrieval-information-gain).
+RL scores only the token span covering the canonical answer. The first IG
+difference includes both the addition of retrieved evidence and the change of
+scaffold. Later retrieval increments use the same retrieved-evidence scaffold.
+Zero-search trajectories have a baseline score and no retrieval IG increment.
 
 ## SFT Evaluation and Failure Analysis
 

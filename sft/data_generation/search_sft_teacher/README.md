@@ -15,8 +15,7 @@ controller executes the teacher's query through wiki18 BM25 plus
 E5-base-v2/FAISS FlatIP and RRF, then injects the real top-3 passages into the
 next API turn. The controller validates the teacher answer against the hidden
 reference and visible evidence, preserves the model-written search actions,
-normalizes only the final public `<think>` summary to the dataset schema, and
-exports approved trajectories in the same five-field format used by
+and exports approved trajectories in the same five-field format used by
 `muradil211/AetherSearch_SFT`. This is behavioral trajectory distillation, not
 weight distillation and not synthetic evidence generation.
 The Search-SFT dataset used by AetherSearch is formed from trajectories built
@@ -131,13 +130,13 @@ Local QA input (gold answers stay in the controller)
   -> reject observations that lose a document header or all of its text
   -> DeepSeek receives its previous action plus the exact tool result
   -> DeepSeek chooses another search or a final <think>...Turn N Doc M...</think><answer>...</answer>
-  -> verify the raw final action and evidence, then normalize a searched final think for training
+  -> verify the raw final action and evidence
   -> independent structural/answer/provenance checks
   -> one-question SQLite commit, pending semantic review
   -> explicit human approval, then final training export
 ```
 
-The model writes all action rationales, queries and final answers. The
+The model writes the raw action rationales, queries and final answers. The
 controller never fills in a missing action, replaces a wrong answer with gold,
 or rewrites a wrong citation into a correct one. Search extraction selects a
 complete literal substring without trimming or whitespace normalization of its
@@ -380,15 +379,9 @@ After retrieval, only actually visible evidence can support the answer. The
 teacher prompt is unchanged: it asks for a `Turn N Doc M` citation in the raw
 final think summary. The controller validates any citation the teacher writes;
 if there is none, it checks the answer against all visible retrieved passages.
-Only after these checks does it replace the final think summary in the training
-event. A searched answer uses exactly
-`<think>The retrieved evidence now supports the answer.</think>`; a direct answer
-is normalized to `<think>Reliable prior knowledge is sufficient to answer.</think>`
-for internal auditing only, then excluded from production SFT. The latter does not falsely claim retrieval. The raw teacher action remains in
-the checkpoint audit, and independent validation checks the replacement.
-Search turns retain the model's original think and query text; no fixed wording
-is imposed on either. The parser rejects document citations inside answer,
-even if normalization or canonicalization might otherwise obscure them.
+The raw teacher action remains in the checkpoint audit.
+Search turns retain the model's original think and query text. The parser
+rejects document citations inside the answer before canonicalization.
 Semantic support still requires review.
 Action think summaries are separate from the API's private `reasoning_content`.
 
@@ -588,8 +581,7 @@ evidence-support warning. Production runs skip them with
 `zero_search_not_training_eligible`, rather than approving or exporting them.
 Calling an answer "prior knowledge" records that no external tool was used;
 it is not a measurement of confidence or proof of how the model recalled it.
-Their final think is normalized to the fixed, truthful direct-answer sentence
-above; no synthetic `<information>` is inserted.
+Direct answers have no `<information>` event.
 
 Searched answers contain one real environment event per search. They retain
 `answer_source=retrieved_evidence`, `answer_in_evidence=true`, and
@@ -597,7 +589,6 @@ Searched answers contain one real environment event per search. They retain
 (one-based retrieval turn N, document M in 1..3); bare `Doc M` means the latest
 retrieval turn. If cited, at least one cited visible document must contain the
 normalized answer; otherwise at least one visible document from any turn must.
-The training final think is the fixed published-dataset sentence above.
 Actual semantic support and multi-hop relations still need review. Direct
 answers cannot cite non-existent retrieved documents.
 
@@ -950,8 +941,8 @@ The current generator is `controlled_deepseek_teacher_v22_faiss_flat`, using
 `adaptive_search_v12_faiss_flat` prompts, tool policy
 `hybrid_only_strict_v10_faiss_flat`, query policy
 `model_generated_candidate_queries_v1`, extraction policy
-`literal_search_substring_v1`, continuation policy `deepseek_chat_history_v2_budgeted_reasoning`
-and final-summary policy `all_final_think_by_source_v2`, with checkpoint schema
+`literal_search_substring_v1`, and continuation policy
+`deepseek_chat_history_v2_budgeted_reasoning`, with checkpoint schema
 `deepseek_teacher_checkpoint_v22_faiss_flat`. Existing v1..v21 files are
 not rewritten or migrated. Start a new checkpoint/output path for this policy;
 older checkpoints cannot be resumed or exported through the new
@@ -1016,9 +1007,7 @@ Retrieval-branch exports contain only `search_count>=1` and the published
 The source-based internal `teacher_` ID is retained only for review/audit.
 The released SFT-2600 trainer is pinned to the complete 2600-row release count
 and SHA-256. Run its `--check_data_only` before training.
-For retrieved answers, the final think in this new export is normalized by the
-controller to the published dataset's common sentence. Both raw teacher finals and API receipts
-stay in the checkpoint, not in this five-field file.
+The checkpoint stores raw teacher FINAL actions and API receipts.
 
 The public artifact has no token-level mask field, matching the published
 schema. The trainer must mask `<information>` and system/user text while
@@ -1042,9 +1031,8 @@ needed for that audit.
 It sends only NQ and WebQuestions training questions to DeepSeek, registers no
 tools, sets `thinking.type=disabled`, and accepts only an exact
 `<think>...</think><answer>...</answer>` action whose normalized answer equals
-one of the hidden golden aliases. The controller replaces the final training
-think with `Reliable prior knowledge is sufficient to answer.` and preserves
-recognized acronyms while canonicalizing answer punctuation and casing.
+one of the hidden golden aliases. The controller preserves recognized acronyms
+while canonicalizing answer punctuation and casing.
 
 Before any API request, the generator excludes normalized questions present in
 the retrieval-trajectory input, AetherSearch DPO, or the frozen 60,298-row NQ
@@ -1094,9 +1082,8 @@ python3 -B sft/data_generation/search_sft_teacher/deepseek_rollout.py --review-p
   --output data/search_sft_teacher/deepseek_pilot_review.txt --max-examples 10
 ```
 
-The review packet shows both the normalized training FINAL and the raw teacher
-FINAL from its audit. Review the raw rationale and any citation before approving;
-only the normalized action enters the public training text.
+The review packet includes the final training action and the raw teacher
+FINAL from its audit. Review the raw rationale and any citation before approving.
 
 After an independent reviewer verifies the actual asked relationship, every
 action rationale, and the supporting passage, explicitly approve selected IDs:
