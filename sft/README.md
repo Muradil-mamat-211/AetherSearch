@@ -125,7 +125,7 @@ on all **1,400 questions**:
 | EM (%) | **25.0** |
 | F1 (%) | **33.0** |
 | FTFA (%) | **97.5** |
-| AvgSearch (searches/question) | **2.5** |
+| AvgSearch (searches/question) | **2.2** |
 
 EM, F1, and FTFA are expressed as percentages. AvgSearch is the average
 number of executed searches per question.

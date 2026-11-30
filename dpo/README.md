@@ -582,13 +582,13 @@ The project maintainer reports the following end-to-end results on the
 | EM (%) | 25.0 | **31.5** | **+6.5 pp** |
 | F1 (%) | 33.0 | **38.7** | **+5.7 pp** |
 | FTFA (%) | 97.5 | **99.2** | **+1.7 pp** |
-| AvgSearch (searches/question) | 2.5 | **1.5** | **−1.0 searches/question** |
+| AvgSearch (searches/question) | 2.2 | **1.5** | **−0.7 searches/question** |
 
 EM, F1, and FTFA are expressed as percentages; **pp** means percentage
 points. AvgSearch is the average number of executed searches per question.
 
 DPO improves both final-answer metrics and format compliance, while
-AvgSearch falls from **2.5 to 1.5**, a **40% reduction** in executed searches
+AvgSearch falls from **2.2 to 1.5**, a **31.8% reduction** in executed searches
 per question. Taken together, the reported results show better answer
 quality with fewer searches, while preserving and improving the format
 ability established by SFT.
