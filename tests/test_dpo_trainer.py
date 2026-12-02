@@ -148,6 +148,55 @@ def test_information_is_masked_on_both_sides(tmp_path: Path) -> None:
     assert dataset.audit.information_masked_tokens["rejected"]["sum"] > 0
 
 
+def test_trl_collator_uses_audited_rows_and_score_masks(tmp_path: Path) -> None:
+    first = canonical_record()
+    second = canonical_record()
+    second["id"] = "000002"
+    second["question"] = "Who wrote the longer example?"
+    second["prompt_text"] = canonical_prompt(second["question"])
+    second["pair_type"] = "true_full_trajectory_preference"
+    second["chosen"] = (
+        "<think>Search first.</think><search>author</search>"
+        "<information>It was Ada.</information>"
+        "<think>Now answer.</think><answer>Ada</answer>"
+    )
+    second["rejected"] = second["chosen"].replace("<answer>Ada", "<answer>Grace")
+    train_file = tmp_path / "train.jsonl"
+    train_file.write_text(
+        "".join(json.dumps(record) + "\n" for record in (first, second)),
+        encoding="utf-8",
+    )
+    tokenizer = CharacterTokenizer()
+    dataset = TRAINER.AetherSearchDPODataset(
+        str(train_file),
+        tokenizer,
+        expected_num_samples=2,
+        expected_sha256=None,
+        include_preference_text=True,
+    )
+    assert dataset[0]["prompt"] == first["prompt_text"]
+    assert dataset[0]["rejected"] == first["rejected"]
+
+    # TRL prepares its own text columns before calling the data collator.
+    features = [
+        dict(sample, prompt_ids=[1], chosen_ids=[2], rejected_ids=[3])
+        for sample in dataset.samples
+    ]
+    pair_collator = TRAINER.DPOCollator(tokenizer)
+    baseline = pair_collator(features)
+    batch = TRAINER.TRLDPOCollator(pair_collator)(features)
+    assert set(batch) == {"input_ids", "attention_mask", "completion_mask"}
+    for side, rows in (("chosen", slice(0, 2)), ("rejected", slice(2, 4))):
+        assert torch.equal(batch["input_ids"][rows], baseline[f"{side}_input_ids"])
+        assert torch.equal(
+            batch["attention_mask"][rows], baseline[f"{side}_attention_mask"]
+        )
+        labels = batch["input_ids"][rows].masked_fill(
+            batch["completion_mask"][rows] == 0, TRAINER.IGNORE_INDEX
+        )
+        assert torch.equal(labels, baseline[f"{side}_labels"])
+
+
 def test_collator_masks_padding(tmp_path: Path) -> None:
     first = canonical_record()
     second = canonical_record()
@@ -284,6 +333,8 @@ def test_public_defaults_lock_canonical_data(monkeypatch: pytest.MonkeyPatch) ->
     assert args.expected_num_samples == TRAINER.CANONICAL_PAIR_COUNT
     assert args.expected_sha256 == TRAINER.CANONICAL_DATA_SHA256
     assert args.long_sample_policy == "error"
+    assert args.trainer_backend == "aethersearch"
+    assert args.forward_mode == "sequential"
     assert args.beta == 0.1
     assert args.learning_rate == 5e-7
     assert args.num_train_epochs == 1.0

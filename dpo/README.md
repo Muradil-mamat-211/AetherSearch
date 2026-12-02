@@ -510,6 +510,31 @@ launcher does not set physical GPU IDs, node addresses, NCCL fabric policy,
 CUDA allocator tuning, CPU thread counts, or server-specific absolute paths.
 Device visibility and cluster orchestration belong to the surrounding runtime.
 
+### Train with TRL's `DPOTrainer`
+
+Use a separate Python 3.11+ environment with a CUDA-compatible PyTorch build (2.6 or
+later). Install the TRL dependencies in that environment and run the same
+launcher with `DPO_BACKEND=trl`.
+
+```bash
+python -m pip install -r dpo/requirements-trl.txt
+DPO_BACKEND=trl bash dpo/scripts/run_train_dpo_zero3.sh
+```
+
+This entry point instantiates `trl.DPOTrainer` with the same pinned policy and
+frozen reference, data audit, sigmoid loss, and effective batch of 12 pairs.
+The collator packs the audited chosen rows before the rejected rows and builds
+`completion_mask` from the existing labels. Retrieval observations stay visible
+to attention. The audited token IDs also preserve the Search and Answer EOS
+rules when TRL prepares its text columns. TRL uses concatenated forward and
+its own fused LM head.
+
+The default TRL output directory is `outputs/dpo/aethersearch_dpo_trl/`.
+Each run manifest records the trainer class, package versions, forward mode,
+data audit, and world size. For a later comparison, the launcher also accepts
+`DPO_BACKEND=aethersearch FORWARD_MODE=concatenated` with a separate `OUTPUT_DIR`.
+This gives a comparison with both trainers scoring the two sides in one forward.
+
 <a id="released-checkpoint"></a>
 
 ## 🤗 Released checkpoint
@@ -691,6 +716,7 @@ end-to-end gains on Eval-1400.
 | `scripts/run_train_dpo_zero3.sh` | Hardware-independent single-node launcher |
 | `configs/ds_zero3_bf16.json` | BF16 ZeRO-3 configuration |
 | `requirements.txt` | Stage dependency pins excluding host-specific PyTorch |
+| `requirements-trl.txt` | Separate dependencies for the TRL training entry |
 | `dataset_manifest.json` | Public data schema, distribution, and integrity metadata |
 | `ATTRIBUTION.md` | Source attribution and rights status |
 | `checksums.sha256` | Release integrity checksums |

@@ -12,7 +12,7 @@ Generated UTC: `2026-10-04T09:20:57Z`
 - `configs`: `24` files, `45955` bytes
 - `docs`: `8` files, `165973` bytes
 - `documentation`: `4` files, `58611` bytes
-- `dpo`: `8` files, `96798` bytes
+- `dpo`: `9` files, `102465` bytes
 - `environment`: `6` files, `15223` bytes
 - `recipes`: `2` files, `5883` bytes
 - `repo_root`: `3` files, `1683` bytes
@@ -20,7 +20,7 @@ Generated UTC: `2026-10-04T09:20:57Z`
 - `scripts`: `18` files, `76227` bytes
 - `sft`: `46` files, `655426` bytes
 - `src`: `89` files, `1290396` bytes
-- `tests`: `57` files, `503940` bytes
+- `tests`: `57` files, `506098` bytes
 - `third_party`: `5` files, `126026` bytes
 
 ## Files
@@ -97,13 +97,14 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | path | bytes | sha256 |
 |---|---:|---|
 | `dpo/ATTRIBUTION.md` | 2720 | `e5b2efa91817590bf764a5eb753b3728ca9599a74d6f5778bc65c1f356abae3b` |
-| `dpo/README.md` | 32383 | `fa7996572cb2c0772caa4f20895670d26fce0fe88adba20ad4ea7a794efe8341` |
-| `dpo/checksums.sha256` | 319 | `52e37f2be3c2bbbff86a120c9fe8859447ed1d76ff70068c95b31b9b060a1437` |
+| `dpo/README.md` | 33692 | `4605a82d6e9d587bae6c235dc607841a3b44c647b7a32580d72e8523d5846143` |
+| `dpo/checksums.sha256` | 319 | `8699db757a91c96977d6bffb9985778dd0fe8bac41c7f83c979a0179a93e3898` |
 | `dpo/configs/ds_zero3_bf16.json` | 569 | `41e04c1a169b122eb058f1018edba49648f8c1ebd8f732751c279e10d0d981f9` |
 | `dpo/dataset_manifest.json` | 2529 | `0ee034122d6ad3b88580ed3923658f4e1cc3aaa53504b7dce3c3483cc8a8f676` |
+| `dpo/requirements-trl.txt` | 199 | `aa6a4a19b1d81c22e6f1566a55f1574bb43f0fa12020756076177e7002b86043` |
 | `dpo/requirements.txt` | 152 | `f4192c805bbefd20f901cdf4fc6861486b54d158fd2123551f60d7078a4c6c32` |
-| `dpo/scripts/run_train_dpo_zero3.sh` | 8605 | `abd0fdb5bfac1903a473f758a5fef3d66c1f796d305df3ef2c02391090dbaa6f` |
-| `dpo/scripts/train_dpo.py` | 49521 | `a128620f562acf5833376bcadf19a7ab9f37a11e68557b0a4fbb4bb9c37d78b7` |
+| `dpo/scripts/run_train_dpo_zero3.sh` | 9495 | `fc541efd60191b111e7b7d75def88b3537165d8a8092c3db187005ff5f4c8c5c` |
+| `dpo/scripts/train_dpo.py` | 52790 | `93f4aa128bd5a60af36db6c25d79cdf7f01faee204e71ee9f63353960c675617` |
 
 ### environment
 
@@ -330,7 +331,7 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | `tests/test_async_retriever_client.py` | 3026 | `319456e20f6b7764dc1094f81ad2938f042614a08e91061d83f12562b0831031` |
 | `tests/test_config_schema.py` | 8095 | `bc07855bf0e8298bdd7a68b139e015e700d01737d1204d6485e6fbfa6aeff359` |
 | `tests/test_dataset_view.py` | 1600 | `66a57c987800e61425d5eb30452b0baaa118f42a7925b55eeb0430d434051d54` |
-| `tests/test_dpo_trainer.py` | 11512 | `f27b754a7a7fdc1678e0205f9402a900b640f6e9954bba3d7f9ba54dec14184e` |
+| `tests/test_dpo_trainer.py` | 13670 | `f6fbc9e2daf514fa517d583ebbd971cfc8c34de719377648919ede28ffb7c771` |
 | `tests/test_exact_ig_fast_path_independent_contract.py` | 9906 | `436a8011119e49cad3257185519975de4cfd93d66996611eef05e8fdd9fc40e8` |
 | `tests/test_exact_ig_precision.py` | 7748 | `7fdda12f1cbf3e4eeef38a4f0434ecf7552beb7f5e217a51097cb7b7a89fbc34` |
 | `tests/test_exact_ig_state_targets.py` | 9126 | `77c302748bdf62f70b25d3aa5906cd50fa9ac2a961cd3b4a1224b06e328ff845` |

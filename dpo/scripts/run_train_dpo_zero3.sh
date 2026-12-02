@@ -23,7 +23,24 @@ if [[ -z "${ref_model_revision}" && \
       "${ref_model_name_or_path}" == "${model_name_or_path}" ]]; then
   ref_model_revision="${model_revision}"
 fi
-output_dir="${OUTPUT_DIR:-${project_root}/outputs/dpo/aethersearch_dpo}"
+trainer_backend="${DPO_BACKEND:-aethersearch}"
+case "${trainer_backend}" in
+  aethersearch)
+    default_output_name="aethersearch_dpo"
+    default_forward_mode="sequential"
+    requirements_file="dpo/requirements.txt"
+    ;;
+  trl)
+    default_output_name="aethersearch_dpo_trl"
+    default_forward_mode="concatenated"
+    requirements_file="dpo/requirements-trl.txt"
+    ;;
+  *)
+    echo "[ERROR] DPO_BACKEND must be aethersearch or trl" >&2
+    exit 1
+    ;;
+esac
+output_dir="${OUTPUT_DIR:-${project_root}/outputs/dpo/${default_output_name}}"
 deepspeed_config="${DEEPSPEED_CONFIG:-${dpo_root}/configs/ds_zero3_bf16.json}"
 canonical_data_sha256="c42adcb0f194cff3126134b37afd85e4b89aa9917e5c98dda4b09904509f61e9"
 canonical_num_samples=2126
@@ -32,7 +49,7 @@ tokenization_batch_size="${TOKENIZATION_BATCH_SIZE:-64}"
 per_device_batch="${PER_DEVICE_TRAIN_BATCH_SIZE:-1}"
 global_batch_size="${GLOBAL_BATCH_SIZE:-12}"
 dataloader_workers="${DATALOADER_NUM_WORKERS:-2}"
-forward_mode="${FORWARD_MODE:-sequential}"
+forward_mode="${FORWARD_MODE:-${default_forward_mode}}"
 resume_from_checkpoint="${RESUME_FROM_CHECKPOINT:-}"
 
 if [[ "${python_bin}" == */* ]]; then
@@ -87,6 +104,10 @@ if [[ "${forward_mode}" != "sequential" && "${forward_mode}" != "concatenated" ]
   echo "[ERROR] FORWARD_MODE must be sequential or concatenated" >&2
   exit 1
 fi
+if [[ "${trainer_backend}" == "trl" && "${forward_mode}" != "concatenated" ]]; then
+  echo "[ERROR] the TRL DPOTrainer uses FORWARD_MODE=concatenated" >&2
+  exit 1
+fi
 for boolean_value in "${TRUST_REMOTE_CODE:-0}" "${TF32:-1}"; do
   if [[ "${boolean_value}" != "0" && "${boolean_value}" != "1" ]]; then
     echo "[ERROR] TRUST_REMOTE_CODE and TF32 must be 0 or 1" >&2
@@ -94,9 +115,19 @@ for boolean_value in "${TRUST_REMOTE_CODE:-0}" "${TF32:-1}"; do
   fi
 done
 
-if ! "${python_bin}" -c \
-  'import importlib.util as u; required=("torch","transformers","accelerate","deepspeed","tensorboard"); missing=[m for m in required if u.find_spec(m) is None]; assert not missing, f"missing Python packages: {missing}"'; then
-  echo "[ERROR] install dependencies from dpo/requirements.txt" >&2
+required_packages=(torch transformers accelerate deepspeed tensorboard)
+if [[ "${trainer_backend}" == "trl" ]]; then
+  required_packages+=(trl datasets)
+fi
+if ! "${python_bin}" -c '
+import sys
+from importlib.util import find_spec
+
+missing = [name for name in sys.argv[1:] if find_spec(name) is None]
+if missing:
+    raise SystemExit(f"missing Python packages: {missing}")
+' "${required_packages[@]}"; then
+  echo "[ERROR] install dependencies from ${requirements_file}" >&2
   exit 1
 fi
 visible_gpu_count="$("${python_bin}" -c 'import torch; print(torch.cuda.device_count())')"
@@ -150,6 +181,7 @@ fi
 export TOKENIZERS_PARALLELISM="${TOKENIZERS_PARALLELISM:-false}"
 
 common_args=(
+  --trainer_backend "${trainer_backend}"
   --model_name_or_path "${model_name_or_path}"
   --ref_model_name_or_path "${ref_model_name_or_path}"
   --train_file "${data_file}"
@@ -184,6 +216,7 @@ fi
 effective_global_batch=$((world_size * per_device_batch * gradient_accumulation))
 echo "[INFO] Starting single-node training with nproc_per_node=${nproc_per_node}" \
      "world_size=${world_size}" \
+     "trainer_backend=${trainer_backend}" \
      "per_device_batch=${per_device_batch}" \
      "gradient_accumulation=${gradient_accumulation}" \
      "effective_global_batch=${effective_global_batch}"

@@ -13,6 +13,7 @@ import re
 import unicodedata
 from copy import deepcopy
 from dataclasses import asdict, dataclass
+from importlib.metadata import version
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import torch
@@ -357,6 +358,7 @@ class AetherSearchDPODataset(Dataset):
         expected_sha256: Optional[str] = CANONICAL_DATA_SHA256,
         strict_public_schema: bool = True,
         tokenization_batch_size: int = 64,
+        include_preference_text: bool = False,
     ):
         if long_sample_policy not in {"error", "filter"}:
             raise ValueError("long_sample_policy must be error or filter")
@@ -614,6 +616,12 @@ class AetherSearchDPODataset(Dataset):
                     len(sample["chosen_input_ids"]),
                     len(sample["rejected_input_ids"]),
                 )
+                if include_preference_text:
+                    sample.update(
+                        prompt=record["prompt_text"],
+                        chosen=record["chosen"],
+                        rejected=record["rejected"],
+                    )
                 self.samples.append(sample)
 
         if not self.samples:
@@ -728,6 +736,33 @@ class DPOCollator:
             )
             batch[f"{side}_labels"] = torch.tensor(labels, dtype=torch.long)
         return batch
+
+
+@dataclass
+class TRLDPOCollator:
+    """Pack the audited token IDs and score mask for TRL's DPOTrainer."""
+
+    pair_collator: DPOCollator
+
+    def __call__(self, features: List[Dict[str, Any]]) -> Dict[str, torch.Tensor]:
+        # TRL prepares the text columns on construction. The audited columns
+        # remain authoritative for token boundaries, the mask, and the EOS rule.
+        pair_batch = self.pair_collator(features)
+        input_ids = torch.cat(
+            (pair_batch["chosen_input_ids"], pair_batch["rejected_input_ids"]), dim=0
+        )
+        attention_mask = torch.cat(
+            (pair_batch["chosen_attention_mask"], pair_batch["rejected_attention_mask"]),
+            dim=0,
+        )
+        labels = torch.cat(
+            (pair_batch["chosen_labels"], pair_batch["rejected_labels"]), dim=0
+        )
+        return {
+            "input_ids": input_ids,
+            "attention_mask": attention_mask,
+            "completion_mask": labels.ne(IGNORE_INDEX).long(),
+        }
 
 
 def validate_collator(dataset: AetherSearchDPODataset, tokenizer) -> None:
@@ -968,9 +1003,12 @@ def parse_args() -> argparse.Namespace:
 
     parser.add_argument("--beta", type=float, default=0.1)
     parser.add_argument(
+        "--trainer_backend", choices=["aethersearch", "trl"], default="aethersearch"
+    )
+    parser.add_argument(
         "--forward_mode",
         choices=["sequential", "concatenated"],
-        default="sequential",
+        help="Defaults to sequential for AetherSearch and concatenated for TRL.",
     )
     parser.add_argument("--per_device_train_batch_size", type=int, default=1)
     parser.add_argument("--gradient_accumulation_steps", type=int, default=4)
@@ -993,7 +1031,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--save_total_limit", type=int, default=1)
     parser.add_argument("--resume_from_checkpoint", default=None)
     parser.add_argument("--dataloader_num_workers", type=int, default=2)
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.forward_mode is None:
+        args.forward_mode = (
+            "concatenated" if args.trainer_backend == "trl" else "sequential"
+        )
+    if args.trainer_backend == "trl" and args.forward_mode != "concatenated":
+        parser.error("the TRL DPOTrainer uses concatenated forward")
+    return args
 
 
 def write_json(path: str, payload: Dict[str, Any]) -> None:
@@ -1010,6 +1055,7 @@ def main() -> None:
     args = parse_args()
     validate_cli_args(args)
     set_seed(args.seed)
+    use_trl = args.trainer_backend == "trl"
 
     rank0_print("[INFO] Loading tokenizer:", args.model_name_or_path)
     tokenizer = AutoTokenizer.from_pretrained(
@@ -1035,6 +1081,7 @@ def main() -> None:
         expected_sha256=args.expected_sha256,
         strict_public_schema=not args.allow_extra_fields,
         tokenization_batch_size=args.tokenization_batch_size,
+        include_preference_text=use_trl,
     )
     audit_payload = asdict(train_dataset.audit)
     if args.audit_report_path and rank0():
@@ -1061,7 +1108,23 @@ def main() -> None:
     else:
         model_dtype = torch.float32
 
-    training_args = TrainingArguments(
+    training_config = TrainingArguments
+    backend_options = {}
+    if use_trl:
+        from datasets import Dataset as HFDataset
+        from trl import DPOConfig, DPOTrainer
+
+        train_dataset = HFDataset.from_list(train_dataset.samples)
+        training_config = DPOConfig
+        backend_options = dict(
+            beta=args.beta,
+            loss_type="sigmoid",
+            precompute_ref_log_probs=False,
+            disable_dropout=False,
+            max_length=None,
+        )
+
+    training_args = training_config(
         output_dir=args.output_dir,
         overwrite_output_dir=False,
         per_device_train_batch_size=args.per_device_train_batch_size,
@@ -1093,6 +1156,7 @@ def main() -> None:
         seed=args.seed,
         data_seed=args.seed,
         ddp_find_unused_parameters=False,
+        **backend_options,
     )
 
     rank0_print("[INFO] Loading policy model:", args.model_name_or_path)
@@ -1131,18 +1195,31 @@ def main() -> None:
     model.config.use_cache = False
     reference_model.config.use_cache = False
 
-    trainer = AetherSearchDPOTrainer(
-        model=model,
-        reference_model=reference_model,
-        beta=args.beta,
-        forward_mode=args.forward_mode,
-        args=training_args,
-        train_dataset=train_dataset,
-        data_collator=DPOCollator(tokenizer=tokenizer),
-        processing_class=tokenizer,
-    )
+    pair_collator = DPOCollator(tokenizer=tokenizer)
+    if use_trl:
+        reference_model.requires_grad_(False)
+        reference_model.eval()
+        trainer = DPOTrainer(
+            model=model,
+            ref_model=reference_model,
+            args=training_args,
+            train_dataset=train_dataset,
+            data_collator=TRLDPOCollator(pair_collator),
+            processing_class=tokenizer,
+        )
+    else:
+        trainer = AetherSearchDPOTrainer(
+            model=model,
+            reference_model=reference_model,
+            beta=args.beta,
+            forward_mode=args.forward_mode,
+            args=training_args,
+            train_dataset=train_dataset,
+            data_collator=pair_collator,
+            processing_class=tokenizer,
+        )
 
-    rank0_print("[INFO] Starting AetherSearch DPO training")
+    rank0_print(f"[INFO] Starting DPO training with {type(trainer).__name__}")
     train_result = trainer.train(resume_from_checkpoint=args.resume_from_checkpoint)
     trainer.log_metrics("train", train_result.metrics)
     trainer.save_metrics("train", train_result.metrics)
@@ -1154,7 +1231,14 @@ def main() -> None:
     trainer.accelerator.wait_for_everyone()
     if trainer.is_world_process_zero():
         tokenizer.save_pretrained(incomplete_model_dir)
+        packages = ["torch", "transformers", "accelerate"]
+        if args.deepspeed:
+            packages.append("deepspeed")
+        if use_trl:
+            packages.extend(("trl", "datasets"))
         run_manifest = {
+            "trainer_class": f"{type(trainer).__module__}.{type(trainer).__name__}",
+            "package_versions": {package: version(package) for package in packages},
             "base_model": args.model_name_or_path,
             "base_model_revision": args.model_revision,
             "reference_model": args.ref_model_name_or_path,
