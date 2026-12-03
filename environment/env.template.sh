@@ -27,8 +27,8 @@ export AETHERSEARCH_RUNTIME_ROOT=${AETHERSEARCH_RUNTIME_ROOT:-${AETHERSEARCH_WOR
 export AETHERSEARCH_ASSET_MANIFEST=${AETHERSEARCH_ASSET_MANIFEST:-${AETHERSEARCH_PROJECT_ROOT}/configs/assets/aethersearch_release_v1.yaml}
 export AETHERSEARCH_GATE_CALIBRATION_MANIFEST=${AETHERSEARCH_GATE_CALIBRATION_MANIFEST:-${AETHERSEARCH_RUNTIME_ROOT}/role_localized_gate_calibration/gate_calibration_manifest.json}
 export AETHERSEARCH_EXACT_IG_AUDIT_ROOT=${AETHERSEARCH_EXACT_IG_AUDIT_ROOT:-${AETHERSEARCH_PROJECT_ROOT}/configs/exact_ig_audit}
-# Use "reference" for the published 4x48GB qualification; use "portable"
-# with a user-owned hardware/runtime profile.
+# The default five-GPU recipe sets portable mode in YAML. This variable
+# controls qualification for the explicit four-GPU reference recipe.
 export AETHERSEARCH_QUALIFICATION_MODE=${AETHERSEARCH_QUALIFICATION_MODE:-reference}
 
 # Hybrid Wikipedia retriever assets.

@@ -85,7 +85,7 @@ def test_paper_formal_config_activates_only_the_new_selector() -> None:
 
 def test_public_recipe_uses_paper_ragen2_selection() -> None:
     config = _load_config_tree(
-        PROJECT_ROOT / "recipes" / "rl" / "train_4x48gb.yaml"
+        PROJECT_ROOT / "recipes" / "rl" / "train_5x48gb.yaml"
     )
     selection = config["selection"]
     assert selection["mode"] == (

@@ -357,7 +357,7 @@ def test_reward_scorer_and_export_are_explicit_and_nonmutating() -> None:
 def test_formal_launcher_has_independent_lifecycle_processes() -> None:
     launcher = (ROOT / "scripts/train_rl.sh").read_text()
     supervisor = (ROOT / "scripts/_run_runtime_job.sh").read_text()
-    assert "recipes/rl/train_4x48gb.yaml" in launcher
+    assert "recipes/rl/train_5x48gb.yaml" in launcher
     assert "preflight_mica_formal.py" in launcher
     assert "launch_retriever.sh" in supervisor
     assert "async_eval_worker.sh" in supervisor

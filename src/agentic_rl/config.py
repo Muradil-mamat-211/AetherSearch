@@ -1503,16 +1503,16 @@ def validate_algorithm_contract(config: Mapping[str, Any]) -> None:
             rollout["group_size"],
             "candidate_pool.group_size",
         )
-    if "sampling_top_p" in rollout:
+    sampling_top_p = float(rollout.get("sampling_top_p", rollout["top_p"]))
+    if not 0.0 < sampling_top_p <= 1.0:
+        raise ConfigError("rollout.sampling_top_p must be in (0, 1]")
+    _require_equal(float(rollout["top_p"]), sampling_top_p, "rollout.top_p")
+    approved_top_p = config["formal_schedule"].get("sampling_top_p_approval")
+    if approved_top_p is not None:
         _require_equal(
-            float(rollout["sampling_top_p"]),
-            0.95,
-            "rollout.sampling_top_p",
-        )
-        _require_equal(
-            float(selection["top_p_mass"]),
-            0.90,
-            "selection.top_p_mass",
+            float(approved_top_p),
+            sampling_top_p,
+            "formal_schedule.sampling_top_p_approval",
         )
     if "optimizer" in config:
         optimizer = config["optimizer"]

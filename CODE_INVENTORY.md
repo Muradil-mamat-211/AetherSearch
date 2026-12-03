@@ -4,23 +4,23 @@ This inventory covers every non-ignored file in the AetherSearch GitHub
 release. Model weights, optimizer checkpoints, eval result bundles, report
 archives, and runtime snapshots are not included.
 
-Generated UTC: `2026-10-04T09:20:57Z`
+Generated UTC: `2026-12-03T14:31:34Z`
 
 ## Summary
 
-- `assets`: `11` files, `842971` bytes
-- `configs`: `24` files, `45955` bytes
+- `assets`: `12` files, `850205` bytes
+- `configs`: `25` files, `46521` bytes
 - `docs`: `8` files, `165973` bytes
-- `documentation`: `4` files, `58611` bytes
+- `documentation`: `4` files, `58857` bytes
 - `dpo`: `9` files, `102465` bytes
-- `environment`: `6` files, `15223` bytes
-- `recipes`: `2` files, `5883` bytes
+- `environment`: `6` files, `15243` bytes
+- `recipes`: `3` files, `6482` bytes
 - `repo_root`: `3` files, `1683` bytes
 - `runtime_assets`: `3` files, `29691` bytes
-- `scripts`: `18` files, `76227` bytes
+- `scripts`: `18` files, `76327` bytes
 - `sft`: `46` files, `655426` bytes
-- `src`: `89` files, `1290396` bytes
-- `tests`: `57` files, `506098` bytes
+- `src`: `89` files, `1290850` bytes
+- `tests`: `57` files, `507609` bytes
 - `third_party`: `5` files, `126026` bytes
 
 ## Files
@@ -29,7 +29,7 @@ Generated UTC: `2026-10-04T09:20:57Z`
 
 | path | bytes | sha256 |
 |---|---:|---|
-| `assets/README.md` | 1552 | `bd72b7f77fb29e920050d02d1085a30b4eec9a53ef7e0676eefe6e1bde9f60b6` |
+| `assets/README.md` | 2061 | `3c22a326b732c9da6df2748a9532ef15b7669fc06784508759eb98cb0be6f722` |
 | `assets/aethersearch-mark.svg` | 824 | `5e3e0105c3db839d15b775155f8c19e02a5982d9ad01c9c57b0e4a9bfbd0f467` |
 | `assets/aethersearch-method.svg` | 6866 | `803d8e2453e26b358fba5807310deca9f808d2399ca4ac5569027a79bbd020e2` |
 | `assets/figures/over-search-conditional-correction.png` | 179104 | `26913420ffdff6f8cb979f9c5ba25184f239f3be4a3beca8efa5bfc59c58a0fb` |
@@ -40,12 +40,13 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | `assets/figures/search-credit-delayed-return.svg` | 18273 | `4b0a5e94f3e8db0ce7058a27e1f85f0b041695106d4041e7fa75fea69c65b87c` |
 | `assets/figures/search-credit-same-depth.png` | 157219 | `45ef99e40996e8294db263311e33a04aa3d92e800c3598eaa29909d1577e7ed2` |
 | `assets/figures/search-credit-same-depth.svg` | 25332 | `449750afa2c720d6b03b73311886d30f67d1a1d2996e358403de278620d188cc` |
+| `assets/rl-dpo-alternating.svg` | 6725 | `6cf87976cefe0f70fcfbbeff74a56ea5c8431d29e612c0c8a58b2227c755f102` |
 
 ### configs
 
 | path | bytes | sha256 |
 |---|---:|---|
-| `configs/README.md` | 5229 | `546c827178ec53274daf2044b004e60f58586bf0bb29fae7d17bfc3159465b03` |
+| `configs/README.md` | 5287 | `2a9099c378d9bd5add3f0d4dd4f35861ad107790b5dfddb8b373e2b23d58279b` |
 | `configs/assets/aethersearch_release_v1.yaml` | 4018 | `d4ba2aea481cf642d77abf1714bbb12a0ea7fe1eb7076c192f7b4c04dbfb1d4f` |
 | `configs/base.yaml` | 6335 | `4c725cfa92a048e1d772cb0db04771b91d0f7076190fefeea93c3ad22a47c2be` |
 | `configs/exact_ig.yaml` | 4274 | `8c8c7df092024d772afc4684c98158b54cd1ef2639236c1a2a284afcd50d8351` |
@@ -60,12 +61,13 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | `configs/formal_train_role_localized_gate.yaml` | 1404 | `77f0ce4dee74c0db2aab35bc231aefb604dc9d0d0740dbf4fad75cee0a3f1a84` |
 | `configs/gate_calibration_role_localized.yaml` | 1407 | `24fa289f30a1a69d2e728d081058fde996d59e37bf2cd4afa9d6b1497dc16481` |
 | `configs/hardware/4x48gb_3rl.yaml` | 748 | `11aa3ae1437984407608f63d4bfe51c7c987580504313cd0fcaa9bf0b2c73983` |
+| `configs/hardware/5x48gb_4rl.yaml` | 544 | `29651df5dc0f96933102b6e823fc0bc2891192b7d3f18c2f39c991be78eaf91a` |
 | `configs/hardware_5x48gb.yaml` | 2300 | `61dfd6ebaeaceb016bf6186e652b26b7d295d5d7adbe00408d8140965305b154` |
 | `configs/logging.yaml` | 1389 | `59e27ba62355340a12bc0cb5fce372b5cb42f8722aa9d6a339c6b28f8e6d26a5` |
 | `configs/pilot_20_final.yaml` | 4239 | `f6ccf9555b8351810c99a2c08e6f689f12bcdbd4977834211ec69d13aceeda8c` |
-| `configs/qualification/official_4x48gb_v1.yaml` | 458 | `95d79ca7261bc8aa3d2759824313c33a217451b07d677cf2e6df0b1d9524ded6` |
+| `configs/qualification/official_4x48gb_v1.yaml` | 480 | `38718404a1274be50e17b6f8bec420a9b5dbe52e2c1e607c228689c5d1e2b289` |
 | `configs/retriever_external.yaml` | 607 | `9217abc9742aaac305af59b3818818ac8d74c2df3261fa7b505cf8f0ae5be87d` |
-| `configs/runtime/verl_fsdp2_vllm_4x48_reference.yaml` | 2441 | `8414251c0f3460522213fe4fac5366c7996dfa889a06b08d3c59dba5b171c490` |
+| `configs/runtime/verl_fsdp2_vllm_4x48_reference.yaml` | 2383 | `d3f4667f38d26ed3980bf8d7f0f2ea88d021a76ed519ba18146795c3c80cc8fa` |
 | `configs/update_stages.yaml` | 1194 | `5a4c9603e68898708d1d4ed82912ee9892ab3c584e8693842437c684f65ad580` |
 | `configs/verl_agent_loop.yaml` | 305 | `f352dfe4704acd938871946ae01678d72cfe92907ab2c31a7ee42dd55b8e3734` |
 | `configs/verl_agent_loop_role_localized_gate.yaml` | 341 | `c7377ae6e30859cb5ff1cb9e5481dc79317fd795d4026aaddf0887172b3fa27c` |
@@ -88,9 +90,9 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | path | bytes | sha256 |
 |---|---:|---|
 | `EXTERNAL_ASSETS.md` | 7853 | `8869d1dc5bd8cfc00991a376b47be389035b5c6401127bcd18bb5c9022403a7a` |
-| `README.md` | 41209 | `40fc026e3b54be5d4eb8b9e94d029ed2c580340447692fa0a5cc1660ded2462d` |
+| `README.md` | 41166 | `7f222838855e566f51e9f95084f0195a0ee77ae89e0f007d31e7635bd060915b` |
 | `THIRD_PARTY_NOTICES.md` | 6098 | `f5eb49726de47e3ad7b3897840482d5aee7c854fc1921465e77cf8ff03dae682` |
-| `TRAINING_REPRODUCTION.md` | 3451 | `0c90f5a5d676e3d5997e6b946b9994863b28a0d5483509c27345c64ac88666fb` |
+| `TRAINING_REPRODUCTION.md` | 3740 | `cccb3f2d45c6e4ae14d2b6205f18d33f0865dc34f9623183871fd11b6de0e832` |
 
 ### dpo
 
@@ -110,9 +112,9 @@ Generated UTC: `2026-10-04T09:20:57Z`
 
 | path | bytes | sha256 |
 |---|---:|---|
-| `environment/README.md` | 2898 | `a5dcd97e6f95a8ca392514f71a8ab88f55a61e484fcd27d73ef0629bfe18fbed` |
+| `environment/README.md` | 2896 | `00a2ad90e614d42b1b065c0aec2fefabb1965cc963bdc59e4eac1e40ed488494` |
 | `environment/RUNTIME_VERSIONS.md` | 522 | `e52951f548ed1f590b7bc391b07cc5243ae5a9a7708cbe69c5bac811cc4b2d97` |
-| `environment/env.template.sh` | 3302 | `8714c42a17676bb0cdb2622bb74606815c20f2037e3389050be69bde237bcb84` |
+| `environment/env.template.sh` | 3324 | `2dddb674bf8def5854b31fe04c9433424f281875653f82ec7ef5e4d5572c3e78` |
 | `environment/requirements-core-observed.txt` | 388 | `e1b7c50395c6326deea04daefea70257a19370235c477559952f425ea96c4338` |
 | `environment/retriever_pip_freeze.txt` | 3728 | `f077f160bb383b3dda5ebcdaf2526b511a6b0ee0612ca6510f9660cd7a5cd397` |
 | `environment/rl_pip_freeze.txt` | 4385 | `2ec3728256325ed4723e0f2948888192bacc6cc140fe03c4a4b4e15453788fc8` |
@@ -121,8 +123,9 @@ Generated UTC: `2026-10-04T09:20:57Z`
 
 | path | bytes | sha256 |
 |---|---:|---|
-| `recipes/rl/README.md` | 3917 | `acfa45046606a3a60e50bb7b5246f479db40d1fbad6670d5bcb6718551bbe920` |
+| `recipes/rl/README.md` | 3956 | `caf24dfe2a48510104fd171fffd7cc8c3473090c253f026f3859b7e049c6dc3f` |
 | `recipes/rl/train_4x48gb.yaml` | 1966 | `fa6a1372450a929b10e14168130ac19f7e5002972a6237924db1a8ec12d01358` |
+| `recipes/rl/train_5x48gb.yaml` | 560 | `e7fcca17555816b3af4a5b4d5b763f1391e3607520bc57061290177263227452` |
 
 ### repo_root
 
@@ -144,7 +147,7 @@ Generated UTC: `2026-10-04T09:20:57Z`
 
 | path | bytes | sha256 |
 |---|---:|---|
-| `scripts/README.md` | 2038 | `94fdf8ca9969b3852b3082e7a452c36eae53c7b7fbf6ae5758c2f9362c40880d` |
+| `scripts/README.md` | 2058 | `4ee9a11b4fc16e13cab2390e2569f325de12c24e7359bb444baebbefcbc7dd48` |
 | `scripts/_run_runtime_job.sh` | 6680 | `e2992460e9231587935ab3ebb4401fe57f83f94749ad739b5100361342930107` |
 | `scripts/async_eval_worker.sh` | 1016 | `aeec7cb7da9fd8a9289560e911e01acaac8b1830521c949ac518a5a4e326d6e1` |
 | `scripts/bootstrap_env.sh` | 947 | `d1e17970e9ed9746625d67d207115e99ecce8281cfdbc905d82ccfaf9bc07376` |
@@ -157,10 +160,10 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | `scripts/resume_verified_formal_checkpoint.sh` | 8449 | `99dadb67a296e7e33799d238cec1dd8b14745ba4b967797434a012fe16fd61d9` |
 | `scripts/runtime_guard.py` | 5467 | `36ee203cf22ecb33b8560b268f9add0a475981b7dc01117bf8f2c019bf85b529` |
 | `scripts/test_code.sh` | 680 | `755f7abd8560e8567685722fbb3d9e98045e6e27f8ae43bbfbff1b38df2a4e4f` |
-| `scripts/train_rl.sh` | 2473 | `0ac0c8e3a75ee49b66ee16e017d067c0b9808b1663d06e86d43ad41ce47ac397` |
+| `scripts/train_rl.sh` | 2518 | `37b2920c47ad9e4d83f55de1aad92961f855552a18e205316ebad1a0245d0e30` |
 | `scripts/validate_48cpu_resource_profile.py` | 4712 | `73d6f24edab2f69498106642a8658e7f8c781b9eb360e205fc36598aa3369f59` |
 | `scripts/validate_readme.py` | 8357 | `f5aeb20234240b6f939ca1b680ff5b1fccb42fa02b91a4ac9efc58351ef4417e` |
-| `scripts/validate_static.sh` | 1587 | `4e4957917bd285aa4e140649d93cc35ecd9483170e2b2f46a8c78176e3b81c53` |
+| `scripts/validate_static.sh` | 1622 | `8a23b310a611d04a2d4bfcde00f7980a64d1da3f2b591e8a0d52e72259c0eddb` |
 | `scripts/verify_checkpoint_readonly.py` | 2659 | `c8af6683b6f6e09e96fa91c16cf679706b4673d947e5437428239d542e6ad9d2` |
 
 ### sft
@@ -168,7 +171,7 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | path | bytes | sha256 |
 |---|---:|---|
 | `sft/ATTRIBUTION.md` | 3643 | `1f690b238f77cc3ff112a8bb8404a5fe5806d20128d9214d40743857299fc038` |
-| `sft/README.md` | 17166 | `de48ff839a7bd3618b9e490755a3f76684136aa8a5a21ab5ad0c07aca7042a51` |
+| `sft/README.md` | 17166 | `3a06c9850fdba1cf5f44ef690e203783fef39e24ef291935fcef83ae9f4ff167` |
 | `sft/checksums.sha256` | 424 | `5c8428bfc4ee9a05efb31cb3e29cf969a7c6c4671f1eef7c25b3cd40461558af` |
 | `sft/configs/ds_zero3_bf16.json` | 569 | `41e04c1a169b122eb058f1018edba49648f8c1ebd8f732751c279e10d0d981f9` |
 | `sft/data_generation/run_teacher_rollout.sh` | 1906 | `0b4af6b685ed6ddcd0df4196f0d40d68742f8fac8b37822d7cd35c06eee7af54` |
@@ -230,7 +233,7 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | `src/agentic_rl/checkpoint/atomic_commit.py` | 8441 | `68e487e5f7a0ec53f74f26a052d3bfc480755ea38872a06d73d9f8cde582f466` |
 | `src/agentic_rl/checkpoint/fsdp2_dcp.py` | 2494 | `48cd9009ab11f3a6a202c3bcd16a9aa128650f577af3a3174cf6a8a0bd4fb5a7` |
 | `src/agentic_rl/checkpoint/state_schema.py` | 2307 | `8d0660762daf08cdb1ea14a7077215d86abb1456f335ac2396bb6ea2b47a2303` |
-| `src/agentic_rl/config.py` | 55999 | `10f5c51a8ed9e6e98ea4019c68d597d7221b29e86966273f95aadb68761f9360` |
+| `src/agentic_rl/config.py` | 56223 | `e80ebec773e12ac88485b2e6d810460e757790693f95a493f3279d62ff271c34` |
 | `src/agentic_rl/controller/__init__.py` | 360 | `e90831d047994fb4bf3b7231d1451b92576b71da06b0bc82cb534cc3655485d6` |
 | `src/agentic_rl/controller/attempt_state.py` | 2233 | `1da533ef6c2eb4c62a1a40dc971d66060d30db0a7a39ac1f1d0580ee51db6da7` |
 | `src/agentic_rl/controller/dataset_view.py` | 7776 | `cb127681e3f3e53274c10bbfc199cde7818d2568bb15d5f34955b1401e6225d4` |
@@ -264,7 +267,7 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | `src/agentic_rl/policy/reference_kl.py` | 6835 | `d2353c5217ee27fb08357cb8f294201344974f64b52194bd21c90506500bc4e3` |
 | `src/agentic_rl/policy/strict_onpolicy_loss.py` | 8120 | `7852885cecad09cb815dac2fac06653eefe145cd154c97c0546c9b9867100284` |
 | `src/agentic_rl/policy/turn_ratio.py` | 1737 | `1e1c54e3931d2a19afe706f29c508a995fd455a46002bcfdcf054e97242a8e34` |
-| `src/agentic_rl/qualification.py` | 5685 | `168d7e3f26aafa5aaec779415b533da2fb27fd49eb9a0edd5bd168580121dcaf` |
+| `src/agentic_rl/qualification.py` | 5915 | `b6f36c029d917f488423e3bae8763112f24fcd6431a10e1a555f830a88093cd7` |
 | `src/agentic_rl/retriever/__init__.py` | 403 | `6204c8b285e230615df23d837d37055a9996a3d5ce7ec26675056ebd355687ec` |
 | `src/agentic_rl/retriever/client.py` | 10898 | `8655687dcfd14001bb11bc2bb629cba6f90f1d80ebb30562773cf95bccd1a410` |
 | `src/agentic_rl/retriever/health.py` | 1631 | `806af23e4fd8bcee1796223fe1193844d2f938abb705f5304c5f51c651999ce8` |
@@ -340,12 +343,12 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | `tests/test_final_asearch_production_contract.py` | 9241 | `9c4cffb34e550e89542d87789cd81f2eac19d567e4cd7b0afe6a6b70844d2fd2` |
 | `tests/test_final_pretrain_controls.py` | 3716 | `1ce7002fb5cc07eb91e3c3ccb1f38dd45b9ab5cf85f82304c7e8e330ce465414` |
 | `tests/test_fixed_eval_full_manifest.py` | 6230 | `d35716d78b9deaf72183901c0a659b10b97ad3346ddb2eb9f06418cca8a80ff7` |
-| `tests/test_formal_resume_runtime.py` | 13271 | `764c918c9175ca408a91fe0c80b6c1ef1f0c941b3770b93d5a76334e61b0d798` |
+| `tests/test_formal_resume_runtime.py` | 13271 | `f2d445bc1846457b77356b349c7ae7f83132a6a6c0479e9eaf08bf92545f8774` |
 | `tests/test_format_advantage.py` | 4810 | `efaff86d140521e142b2c003022d9ca7c16940692099f1415ae496fb00822c06` |
-| `tests/test_fresh_formal_sc_launch.py` | 3342 | `4e55d3ea08329f36b4da11c288f814e1def2b38d4212a9ccaf54cf18803423ed` |
+| `tests/test_fresh_formal_sc_launch.py` | 4743 | `b569fa60d6ff4ac37e7e8fcf3999ad422a7292fde3b356dd6ec6c67b132a1f12` |
 | `tests/test_igpo_f1_parity.py` | 1651 | `d2abb6cd8637921af94e1529d8dcf3c9607abb4d6777c0453a17c5d46f53f4fa` |
 | `tests/test_mica_ig_v1.py` | 10622 | `66a9f40d6b553fa438955808a5ec409a4d60c09f338733d537cb1f3aec3f37ce` |
-| `tests/test_paper_ragen2_selection.py` | 8900 | `e37304b2e2663743d45b91f68dff0b506211a2acc918b0f2ca78dcd7d1567c71` |
+| `tests/test_paper_ragen2_selection.py` | 8900 | `de98063db38fb676b8ebfa4329728d6d47915c118491600ad86593060314b804` |
 | `tests/test_policy_reduction_and_kl.py` | 7385 | `3c4b082bbfa588d6038a6016874d156cd8f8773bc550c141f1b4b643822c00c6` |
 | `tests/test_prompt_sampler.py` | 450 | `06abb7b2a7f0d1d9e0050a319fb4e59f64dff2d6283c1a99f58b8511e53a3341` |
 | `tests/test_public_config.py` | 828 | `69ca8c8dee34a3dbd9e3fa98ed5fb747c6a8f2a7b91ec565af36760b7fa7e381` |
@@ -353,7 +356,7 @@ Generated UTC: `2026-10-04T09:20:57Z`
 | `tests/test_role_localized_gate.py` | 32392 | `1be5b1aa5a247bff44348bf7735c2b5bc4646abc4af49291466b81837d106e28` |
 | `tests/test_runtime_adapter_static.py` | 15824 | `4dba92615f0c955649c9f96df88b43246b9b35dcc0386c5a0166b9f60b4061ed` |
 | `tests/test_runtime_learner_batch.py` | 2029 | `bd5294eb8ec58176458d1e92a5c1f8ae59fc86b0f641e0b51fd7f9b447f101e6` |
-| `tests/test_runtime_ownership.py` | 29023 | `4f7d2a8c3d6fa08ce8554bd4f9d7642953724d9a19fd3e070854cea1e04ee858` |
+| `tests/test_runtime_ownership.py` | 29133 | `b960eeb947c2563ef8335bfebbcd9c8f0b27e01c5e5e0605b10e27fa440e3ccd` |
 | `tests/test_runtime_preflight.py` | 548 | `83310072bbc1bea7a44e49ad6bb26fceacae1674b8de2e9c9a72ae7f2de71050` |
 | `tests/test_scale_update_stages.py` | 7459 | `c62032232800cdc6c6ec98b7b9c21ebb93a147facc73e5d3d1e629fb37ec8da6` |
 | `tests/test_selection_boundaries.py` | 3891 | `dcb74be9d0c099e3d0591d0b36cc9958dffd4a81b8df278da46224a9e1289098` |

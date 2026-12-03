@@ -63,10 +63,15 @@ The supported public entrypoint is:
 bash scripts/train_rl.sh
 ```
 
-The launcher resolves `recipes/rl/train_4x48gb.yaml`, writes an immutable
-`configs/resolved_config.yaml` inside the new run directory, performs the
-formal preflight, and then starts the Retriever, asynchronous full-data eval
-worker, and RL runtime supervisor.
+The launcher defaults to `recipes/rl/train_5x48gb.yaml`. It writes an immutable
+`configs/resolved_config.yaml` inside the new run directory, performs the formal
+preflight, and starts the Retriever, asynchronous full-data eval worker, and
+RL runtime supervisor.
+
+GPU 0 serves retrieval and asynchronous evaluation. GPUs 1–4 run the four FSDP2
+ranks and one vLLM replica per rank. The training rollout uses `top_p=1.0`.
+Use `--config recipes/rl/train_4x48gb.yaml` for the published four-GPU reference
+configuration, whose rollout uses `top_p=0.95`.
 
 Every 20 successful updates, the runtime exports a model and queues evaluation
 over all 1,400 rows of `eval_1400.jsonl` from

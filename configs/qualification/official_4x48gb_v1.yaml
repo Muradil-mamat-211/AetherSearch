@@ -20,6 +20,7 @@ ray:
 
 training:
   total_successful_updates: 500
+  rollout_top_p: 0.95
 
 backend:
   learner_strategy: fsdp2

@@ -1,9 +1,8 @@
 # RL Recipe
 
-This directory contains the public entry configuration for the verified
-AetherSearch RL topology. It does not contain SFT or DPO training recipes. The
-independent entrypoints are documented in [`../../sft/`](../../sft/) and
-[`../../dpo/`](../../dpo/).
+This directory contains the default five-GPU AetherSearch RL recipe and the
+published four-GPU reference recipe. SFT and DPO have independent entrypoints
+under [`../../sft/`](../../sft/) and [`../../dpo/`](../../dpo/).
 
 The entry recipe composes four independent concerns:
 
@@ -11,14 +10,15 @@ The entry recipe composes four independent concerns:
 |---|---|
 | experiment and schedule | inherited algorithm configuration |
 | external artifacts | `AETHERSEARCH_ASSET_MANIFEST` and local path variables |
-| hardware mapping | `configs/hardware/4x48gb_3rl.yaml` |
+| hardware mapping | `configs/hardware/5x48gb_4rl.yaml` |
 | runtime mapping | `configs/runtime/verl_fsdp2_vllm_4x48_reference.yaml` |
-| verified-machine contract | `configs/qualification/official_4x48gb_v1.yaml` |
+| qualification mode | `portable` |
 
-The current reference profile uses four 48 GiB GPUs: one dedicated role hosts
-the hybrid retriever and asynchronous worker, while three RL roles host the
-three-rank vLLM/FSDP2 runtime. The exact physical mapping is expressed in the
-topology block and enforced only by the official qualification profile.
+The default `train_5x48gb.yaml` assigns GPU 0 to the hybrid retriever and
+asynchronous evaluator. GPUs 1–4 run the four FSDP2 ranks and four `TP=1` vLLM
+replicas. It uses `top_p=1.0` for training rollout and shares the per-GPU runtime
+capacity settings of the reference recipe. RAGEN-2 prompt selection uses a
+cumulative Outcome variance mass of `0.90`.
 
 Every evaluation scheduled at a 20-update checkpoint uses all 1,400 rows of
 [`muradil211/AetherSearch_Eval_1400`](https://huggingface.co/datasets/muradil211/AetherSearch_Eval_1400),
@@ -66,7 +66,7 @@ Resolve and validate the recipe without starting services:
 bash scripts/train_rl.sh --dry-run
 ```
 
-Start the verified RL run:
+Start the default five-GPU RL run.
 
 ```bash
 bash scripts/train_rl.sh
@@ -77,7 +77,7 @@ distributed restore validation:
 
 ```bash
 bash scripts/resume_rl.sh \
-  --config recipes/rl/train_4x48gb.yaml \
+  --config /path/to/source_run/configs/resolved_config.yaml \
   --checkpoint /path/to/checkpoint \
   --restore-validation /path/to/restore_validation.json \
   --source-run /path/to/source_run
@@ -87,12 +87,16 @@ By default, the launcher creates a timestamped run below
 `AETHERSEARCH_RUNTIME_ROOT`. Use `--run-dir PATH` to select an exact run
 directory. The launcher materializes `configs/resolved_config.yaml` there,
 runs the formal preflight, then starts the Retriever, asynchronous
-training-time evaluation worker, and three-rank RL runtime from the same
+training-time evaluation worker, and RL runtime from the same
 resolved config.
 
-`train_4x48gb.yaml` is the only formally qualified training profile. Its prompt
-filter ranks groups by raw terminal-outcome sample variance and retains the
-configured cumulative variance mass before retrieval utility is scored.
+The historical `train_4x48gb.yaml` uses GPU 0 for retrieval/evaluation, GPUs
+1–3 for RL, and `top_p=0.95` for rollout. Select it explicitly to reproduce the
+`official_4x48gb_v1` reference profile.
+
+```bash
+bash scripts/train_rl.sh --config recipes/rl/train_4x48gb.yaml
+```
 
 A different server uses a user-owned hardware/runtime YAML and
 `qualification.mode: portable`; algorithm Python code is unchanged. Generic

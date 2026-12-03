@@ -4,7 +4,7 @@ set -euo pipefail
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${PROJECT_ROOT}/scripts/bootstrap_env.sh"
 
-CONFIG="${PROJECT_ROOT}/recipes/rl/train_4x48gb.yaml"
+CONFIG="${PROJECT_ROOT}/recipes/rl/train_5x48gb.yaml"
 RUN_DIR=""
 DRY_RUN=0
 
@@ -12,7 +12,8 @@ usage() {
   cat <<'EOF'
 Usage: train_rl.sh [--config PATH] [--run-dir PATH] [--dry-run]
 
-Launch the AetherSearch RL recipe. Source environment/env.local.sh or set
+Launch the AetherSearch RL recipe. The default is recipes/rl/train_5x48gb.yaml.
+Source environment/env.local.sh or set
 AETHERSEARCH_ENV_FILE before running. Training length and hardware topology
 come from the selected recipe; this launcher contains no experiment constants.
 EOF

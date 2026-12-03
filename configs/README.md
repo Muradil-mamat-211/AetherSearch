@@ -1,9 +1,8 @@
 # Configuration System
 
-The supported public entry configuration is
-`recipes/rl/train_4x48gb.yaml`. It composes the training experiment, external
-assets, physical hardware/topology, runtime mapping, and official
-qualification contract. Machine-local paths come from `environment/env.local.sh`.
+The default public entry configuration is `recipes/rl/train_5x48gb.yaml`. It
+composes the training experiment, external assets, physical topology, and
+runtime mapping. Machine-local paths come from `environment/env.local.sh`.
 
 These are RL configurations. The independent SFT and DPO DeepSpeed files live
 at [`sft/configs/ds_zero3_bf16.json`](../sft/configs/ds_zero3_bf16.json) and
@@ -32,10 +31,10 @@ filtering step.
 `base.yaml` and inherited experiment YAML files are abstract layers. They do
 not select a GPU count, CUDA mapping, Ray capacity, rollout replica layout,
 GPU-memory limit, or learner micro-batch capacity. Those values come from an
-explicit hardware/runtime profile. The formally qualified pair is
-`configs/hardware/4x48gb_3rl.yaml` plus
-`configs/runtime/verl_fsdp2_vllm_4x48_reference.yaml`; the former contains no
-Ray/vLLM/retriever tuning policy.
+explicit hardware/runtime profile. The default hardware profile is
+`configs/hardware/5x48gb_4rl.yaml`. It shares the runtime capacity settings in
+`configs/runtime/verl_fsdp2_vllm_4x48_reference.yaml` with the four-GPU reference
+recipe.
 
 The active runtime profile also owns every project-created Ray actor CPU
 reservation. `ControlActorResourcePlan` is the shared interpretation used by
@@ -61,10 +60,10 @@ unsupported parallel layouts separately from algorithm validation.
 
 ## Qualified and Portable Modes
 
-The repository has one verified reference topology: four 48 GiB GPUs, with one
-GPU assigned to retrieval/asynchronous evaluation and three GPUs assigned to
-the RL runtime. `configs/qualification/` contains the opt-in exact contract for
-that environment.
+The default portable configuration uses five 48 GiB GPUs, with one GPU assigned
+to retrieval/asynchronous evaluation and four GPUs assigned to the RL runtime.
+`configs/qualification/official_4x48gb_v1.yaml` specifies the verified four-GPU
+reference settings for the explicit `train_4x48gb.yaml` recipe.
 
 Portable mode validates generic resource minimums and topology invariants.
 CPU-only synthetic layouts test configuration derivation, not GPU-memory fit,
@@ -94,8 +93,8 @@ portable entrypoints.
 
 ## Repository classification
 
-- `recipes/rl/train_4x48gb.yaml` and its layered includes are the active
-  runtime contract.
+- `recipes/rl/train_5x48gb.yaml` and its layered includes define the default
+  runtime contract, including rollout `top_p=1.0`.
 - `configs/qualification/` is the exact 4x48 GiB reference qualification.
 - `tests/fixtures/` contains portable or compatibility test compositions.
 - Root `configs/*5x48gb*`, formal resume snapshots, and related historical

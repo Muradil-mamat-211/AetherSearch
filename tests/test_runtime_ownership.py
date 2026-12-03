@@ -88,8 +88,9 @@ def _runtime_config(tmp_path: Path) -> dict:
     return config
 
 
-def test_active_hardware_file_has_no_runtime_tuning() -> None:
-    hardware = yaml.safe_load(HARDWARE.read_text(encoding="utf-8"))
+@pytest.mark.parametrize("filename", ("4x48gb_3rl.yaml", "5x48gb_4rl.yaml"))
+def test_active_hardware_file_has_no_runtime_tuning(filename: str) -> None:
+    hardware = yaml.safe_load((HARDWARE.parent / filename).read_text(encoding="utf-8"))
     runtime = yaml.safe_load(RUNTIME.read_text(encoding="utf-8"))
     assert set(hardware) == {"hardware", "topology"}
     assert set(runtime["runtime"]) >= {

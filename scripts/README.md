@@ -7,7 +7,8 @@ dependency and runtime boundaries.
 
 ## Public Entrypoints
 
-- `train_rl.sh`: resolve, preflight, and launch the supported RL recipe.
+- `train_rl.sh`: resolve, preflight, and launch `recipes/rl/train_5x48gb.yaml`
+  by default.
 - `resume_rl.sh`: resume a checkpoint only after distributed restore
   validation.
 - `validate_static.sh`: lightweight source, shell, and configuration checks.

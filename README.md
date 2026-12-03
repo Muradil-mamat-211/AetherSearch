@@ -133,23 +133,22 @@ bash scripts/validate_static.sh
 bash scripts/train_rl.sh --dry-run
 ```
 
-The default recipe is an **Official Qualified** reproduction. It enables
-`configs/qualification/official_4x48gb_v1.yaml`, which checks the published
-4x48GB/48-CPU/360-GiB host contract and public asset checksums. Portable
-user-defined profiles use resource minimums and generic topology invariants
-instead of claiming official qualification.
+The default [5×48 GiB recipe](recipes/rl/train_5x48gb.yaml) uses portable
+topology and resource checks. The [4×48 GiB reference recipe](recipes/rl/train_4x48gb.yaml)
+remains available for reproducing the published reference configuration.
 
 ### Train
 
-Start RL training on the validated four-GPU topology:
+Start RL training with the default five-GPU recipe.
 
 ```bash
 bash scripts/train_rl.sh
 ```
 
-The included recipe assigns physical GPU 0 to retrieval and asynchronous
-training-time evaluation, and physical GPUs 1-3 to the three-rank vLLM/FSDP2
-runtime. Every 20-update evaluation uses all 1,400 questions from
+The recipe assigns physical GPU 0 to retrieval and asynchronous training-time
+evaluation, and physical GPUs 1–4 to the four-rank FSDP2 learner and four
+single-GPU vLLM replicas. Training rollouts use `top_p=1.0`. Every 20-update
+evaluation uses all 1,400 questions from
 `muradil211/AetherSearch_Eval_1400`. See `recipes/rl/README.md` for the configuration boundary.
 The resolved configuration is materialized inside each new run directory.
 
@@ -1136,7 +1135,7 @@ stability, throughput, or production qualification.
 - `scripts/`: launch, preflight, resume, validation, and operational scripts
   for the RL training stage; see `scripts/README.md` for public versus
   historical entrypoints.
-- `recipes/rl/`: the single validated public RL recipe and its usage boundary.
+- `recipes/rl/`: the default five-GPU RL recipe and the four-GPU reference recipe.
 - `configs/`: algorithm, hardware/topology, asset-manifest, qualification,
   retriever, stage, and retrieval-scoring runtime configuration; see
   `configs/README.md` for their portability boundary.

@@ -1,0 +1,30 @@
+extends: ../../configs/formal_train_answer_only_ragen2_paper_mica_ig_v1.yaml
+
+includes:
+  - ../../configs/hardware/5x48gb_4rl.yaml
+  - ../../configs/runtime/verl_fsdp2_vllm_4x48_reference.yaml
+
+project:
+  name: AetherSearch
+
+training:
+  total_successful_updates: 500
+
+qualification:
+  mode: portable
+
+assets:
+  manifest_path: ${AETHERSEARCH_ASSET_MANIFEST}
+
+paths:
+  runtime_root: ${AETHERSEARCH_RUNTIME_ROOT}
+
+rollout:
+  sampling_top_p: 1.0
+  top_p: 1.0
+
+formal_schedule:
+  sampling_top_p_approval: 1.0
+
+runtime_smoke_schedule:
+  sampling_top_p_approval: 1.0

@@ -34,6 +34,7 @@ for test_file in \
   test_public_config.py \
   test_fixed_eval_full_manifest.py \
   test_config_schema.py \
+  test_fresh_formal_sc_launch.py \
   test_strict_one_step_contract.py \
   test_topology_decoupling.py \
   test_runtime_ownership.py; do

@@ -6,12 +6,11 @@ template for machine-local paths. It contains no credentials or committed
 
 ## Engine Split
 
-The verified reference topology uses two Python environments, not one
-environment per engine:
+The default five-GPU recipe uses two Python environments.
 
 1. The RL environment runs the controller, Ray workers, vLLM rollout engine,
    FSDP2 Actor/Reference scoring, and FSDP2 training engine. Rollout and
-   training are colocated on the same three RL GPUs and must use one compatible
+   training are colocated on the same four RL GPUs and must use one compatible
    PyTorch/veRL/vLLM package set.
 2. The Retriever environment runs Pyserini, FAISS GPU, the dense encoder, and
    the hybrid retrieval server on the dedicated Retriever GPU.
@@ -56,6 +55,6 @@ Strict environment reproduction therefore still requires a compatible
 container or portable lock files plus CUDA/NCCL/JDK build details. The public
 launcher selects the two interpreters with
 `AETHERSEARCH_RL_PYTHON` and `AETHERSEARCH_RETRIEVER_PYTHON`. The same local
-file also selects `AETHERSEARCH_ASSET_MANIFEST` and
-`AETHERSEARCH_QUALIFICATION_MODE`; use `reference` for the official profile
-and `portable` for a user-defined hardware profile.
+file also selects `AETHERSEARCH_ASSET_MANIFEST`. The five-GPU recipe sets
+`qualification.mode: portable`. `AETHERSEARCH_QUALIFICATION_MODE` selects the
+qualification mode for the explicit four-GPU reference recipe.

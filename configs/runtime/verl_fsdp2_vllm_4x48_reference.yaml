@@ -1,8 +1,8 @@
-# Runtime-only tuning for the formally qualified 4x48 GiB reference profile.
+# Runtime capacity settings from the 4x48 GiB reference profile, also used
+# by the portable 5x48 GiB recipe.
 #
-# Physical devices, node layout, and role assignment belong exclusively to
-# configs/hardware/4x48gb_3rl.yaml.  This file owns process/runtime capacity;
-# config loading materializes legacy top-level compatibility fields from here.
+# The hardware profile owns device mapping and rank count. Config loading
+# materializes legacy runtime compatibility fields from this file.
 runtime:
   ray:
     retriever_pool_cpus: 8

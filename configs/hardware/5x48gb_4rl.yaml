@@ -1,0 +1,25 @@
+# One GPU for retrieval and asynchronous evaluation, four for colocated RL.
+hardware:
+  total_physical_gpus: 5
+  gpu_memory_gb: 48
+  expected_host_ram_gb: 360
+  expected_cpu_cores: 48
+  cpu_reserved_for_os: 4
+
+topology:
+  cluster_mode: local
+  nnodes: 1
+  roles:
+    retriever:
+      physical_gpu: 0
+    eval:
+      colocate_with: retriever
+    rl:
+      physical_gpus_by_node: [[1, 2, 3, 4]]
+  ray:
+    placement_strategy: STRICT_PACK
+    cluster_mode: local
+    address: local
+  rollout:
+    data_parallel_size: 4
+    tensor_parallel_size: 1

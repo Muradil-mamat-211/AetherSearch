@@ -135,11 +135,17 @@ def validate_reference_qualification(
         int(expected_training["total_successful_updates"]),
         "training.total_successful_updates",
     )
+    rollout = runtime_section(config, "rollout")
+    if "rollout_top_p" in expected_training:
+        _require(
+            float(rollout.get("sampling_top_p", rollout["top_p"])),
+            float(expected_training["rollout_top_p"]),
+            "rollout.sampling_top_p",
+        )
     backend = profile.get("backend", {})
     if isinstance(backend, Mapping):
         _require(str(config["learner"]["strategy"]), str(backend["learner_strategy"]), "learner.strategy")
         _require(int(config["formal_schedule"]["learner_micro_batch_size"]), int(backend["learner_micro_batch_size"]), "formal_schedule.learner_micro_batch_size")
-        rollout = runtime_section(config, "rollout")
         _require(float(rollout["gpu_memory_utilization"]), float(backend["gpu_memory_utilization"]), "rollout.gpu_memory_utilization")
     return {
         "status": "PASS",
