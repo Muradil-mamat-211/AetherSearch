@@ -19,6 +19,19 @@ assets:
 paths:
   runtime_root: ${AETHERSEARCH_RUNTIME_ROOT}
 
+policy:
+  full_vocab_reference_kl: false
+  kl_estimator: k3
+
+runtime:
+  learner:
+    use_dynamic_bsz: true
+    logprob_backend: verl_torch
+    ppo_max_token_len_per_gpu: 32768
+    old_log_prob_max_token_len_per_gpu: 32768
+    ref_log_prob_max_token_len_per_gpu: 32768
+    optimizer_offload: true
+
 rollout:
   sampling_top_p: 1.0
   top_p: 1.0

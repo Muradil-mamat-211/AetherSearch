@@ -23,7 +23,10 @@ from agentic_rl.runtime.resource_guard import (
     validate_reference_resource_budget,
     validate_runtime_resource_budget,
 )
-from agentic_rl.runtime.verl_config import assert_formal_hyperparameters_approved
+from agentic_rl.runtime.verl_config import (
+    assert_dynamic_on_policy_sampling,
+    assert_formal_hyperparameters_approved,
+)
 from agentic_rl.runtime.verl_runtime_adapter import _sha256_file, _sha256_tree
 from agentic_rl.selection import ANSWER_OUTCOME_ONLY_SELECTION_SIGNAL
 
@@ -52,6 +55,7 @@ def _tokenizer_hash(model_root: Path) -> str:
 
 def run_preflight(config_path: Path) -> dict[str, Any]:
     config = load_config(config_path)
+    assert_dynamic_on_policy_sampling(config)
     mode_name = qualification_mode(config)
     resource_budget = validate_runtime_resource_budget(config)
     qualification = {"status": "NOT_REQUESTED", "mode": mode_name}

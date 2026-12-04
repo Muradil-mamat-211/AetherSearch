@@ -34,6 +34,7 @@ from agentic_rl.exact_ig.task_builder import (
     assert_same_prompt_target_consistency,
 )
 from agentic_rl.checkpoint.state_schema import ChannelCheckpointState
+from agentic_rl.config import learner_token_budgets
 from agentic_rl.controller.attempt_state import SnapshotVersions, TrainingState
 from agentic_rl.controller.update_controller import StrictAttemptController
 from agentic_rl.metrics.runtime_records import (
@@ -77,7 +78,9 @@ from agentic_rl.rollout.trajectory_schema import (
     is_budget_exhausted_terminal_search,
 )
 from agentic_rl.runtime.learner_batch import (
+    attach_learner_action_rows,
     build_synchronized_microbatch_rounds,
+    collect_learner_action_rows,
     pack_prompt_groups_by_action_tokens,
     prepare_selected_trajectories,
 )
@@ -112,7 +115,10 @@ from .resource_guard import (
     read_runtime_resource_snapshot,
     validate_checkpoint_runtime_budget,
 )
-from .verl_config import assert_formal_hyperparameters_approved
+from .verl_config import (
+    assert_dynamic_on_policy_sampling,
+    assert_formal_hyperparameters_approved,
+)
 
 
 class RuntimeGateError(RuntimeError):
@@ -357,7 +363,7 @@ def _debug_shape(
     result["selection"]["target_selected_prompts"] = int(prompt_count)
     result["selection"]["maximum_selected_prompts"] = int(prompt_count)
     result["selection"]["minimum_positive_prompts"] = 1
-    if require_optimizer_compatible:
+    if require_optimizer_compatible and not learner_token_budgets(result):
         world_size = int(result["learner"]["world_size"])
         production_micro_batch = int(
             result["formal_schedule"]["learner_micro_batch_size"]
@@ -815,6 +821,7 @@ class VerlAttemptRuntimeAdapter:
             ),
             "stop_reward_scoring_time": phases.get("stop_reward", 0.0),
             "old_logprob_time": phases.get("old_logprob", 0.0),
+            "reference_logprob_time": phases.get("reference_logprob", 0.0),
             "reference_kl_backward_time": phases.get("backward", 0.0),
             "optimizer_time": phases.get("optimizer", 0.0),
             "scheduler_time": phases.get("scheduler", 0.0),
@@ -2055,11 +2062,6 @@ class VerlAttemptRuntimeAdapter:
             prepared,
             world_size=self._rl_world_size,
         )
-        micro_batch_size = self.config["formal_schedule"].get(
-            "learner_micro_batch_size"
-        )
-        if micro_batch_size is None:
-            raise RuntimeError("learner_micro_batch_size is not approved")
         pad_token_id = _resolve_pad_token_id(
             str(self.config["paths"]["actor_model"])
         )
@@ -2070,9 +2072,7 @@ class VerlAttemptRuntimeAdapter:
         )
         lambda_decision = float(role_gate["lambda_decision"]) if role_mode else 0.0
         lambda_query = float(role_gate["lambda_query"]) if role_mode else 0.0
-        rounds = build_synchronized_microbatch_rounds(
-            assignments,
-            micro_batch_size_per_rank=int(micro_batch_size),
+        payload_options = dict(
             pad_token_id=pad_token_id,
             snapshot_step=self._last_snapshot_step,
             global_prompt_count=len(groups),
@@ -2087,6 +2087,43 @@ class VerlAttemptRuntimeAdapter:
             lambda_decision=lambda_decision,
             lambda_query=lambda_query,
         )
+        worker_config = self.topology.verl_config.actor_rollout_ref
+        dynamic = worker_config.actor.use_dynamic_bsz
+        if dynamic:
+            if not (
+                worker_config.rollout.log_prob_use_dynamic_bsz
+                and worker_config.ref.log_prob_use_dynamic_bsz
+            ):
+                raise RuntimeError("The strict learner requires all three dynamic paths")
+            rounds = build_synchronized_microbatch_rounds(
+                assignments,
+                max_token_len_per_gpu=worker_config.actor.ppo_max_token_len_per_gpu,
+                budget_name="actor.ppo_max_token_len_per_gpu",
+                **payload_options,
+            )
+            old_rounds = build_synchronized_microbatch_rounds(
+                assignments,
+                max_token_len_per_gpu=worker_config.rollout.log_prob_max_token_len_per_gpu,
+                budget_name="rollout.log_prob_max_token_len_per_gpu (old policy)",
+                **payload_options,
+            )
+            reference_rounds = build_synchronized_microbatch_rounds(
+                assignments,
+                max_token_len_per_gpu=worker_config.ref.log_prob_max_token_len_per_gpu,
+                budget_name="ref.log_prob_max_token_len_per_gpu",
+                **payload_options,
+            )
+        else:
+            micro_batch_size = self.config["formal_schedule"].get(
+                "learner_micro_batch_size"
+            )
+            if micro_batch_size is None:
+                raise RuntimeError("learner_micro_batch_size is not approved")
+            rounds = build_synchronized_microbatch_rounds(
+                assignments,
+                micro_batch_size_per_rank=int(micro_batch_size),
+                **payload_options,
+            )
         self._add_phase_time(
             "advantage",
             time.perf_counter() - advantage_started,
@@ -2097,6 +2134,28 @@ class VerlAttemptRuntimeAdapter:
             "vllm_sleep_wake",
             time.perf_counter() - sleep_started,
         )
+        if dynamic:
+            reference_logprobs = worker_config.project_learner_kl_estimator == "k3"
+            reference_method = (
+                "materialize_reference_logprobs"
+                if reference_logprobs
+                else "materialize_reference_action_hidden"
+            )
+            old_by_id = self._materialize_learner_action_rows(
+                old_rounds, method="materialize_old_logprobs"
+            )
+            reference_by_id = self._materialize_learner_action_rows(
+                reference_rounds, method=reference_method
+            )
+            for rank_payloads in rounds:
+                for payload in rank_payloads:
+                    attach_learner_action_rows(
+                        payload, old_by_id, reference_by_id,
+                        reference_logprobs=reference_logprobs,
+                    )
+            return rounds
+
+        self._reset_learner_profile_peaks()
         old_started = time.perf_counter()
         materialized: list[tuple[dict[str, Any], ...]] = []
         for rank_payloads in rounds:
@@ -2115,11 +2174,46 @@ class VerlAttemptRuntimeAdapter:
                 updated["old_logprobs"] = old
                 payloads.append(updated)
             materialized.append(tuple(payloads))
-        self._add_phase_time(
-            "old_logprob",
-            time.perf_counter() - old_started,
-        )
+        self._record_learner_phase("old_logprob", old_started)
         return tuple(materialized)
+
+    def _reset_learner_profile_peaks(self) -> None:
+        if self.stage == "MICA_FORMAL_SHAPE":
+            self.worker_group.execute_all_sync("reset_cuda_peak_memory_stats")
+
+    def _record_learner_phase(self, phase: str, started: float) -> None:
+        if self.stage == "MICA_FORMAL_SHAPE":
+            ranks = self.worker_group.execute_all_sync("cuda_memory_snapshot")
+            self._attempt_context.setdefault("learner_phase_peaks", {})[phase] = ranks
+        self._add_phase_time(phase, time.perf_counter() - started)
+
+    def _materialize_learner_action_rows(
+        self,
+        rounds: Sequence[Sequence[Mapping[str, Any]]],
+        *,
+        method: str,
+    ) -> dict[str, torch.Tensor]:
+        import ray
+
+        old_policy = method == "materialize_old_logprobs"
+        self._reset_learner_profile_peaks()
+        started = time.perf_counter()
+        by_id: dict[str, torch.Tensor] = {}
+        for rank_payloads in rounds:
+            rows_by_rank = self.worker_group.execute_all_sync(
+                method, [ray.put(payload) for payload in rank_payloads]
+            )
+            for payload, rows in zip(rank_payloads, rows_by_rank, strict=True):
+                if old_policy:
+                    rows = [
+                        row[mask]
+                        for row, mask in zip(rows, payload["policy_mask"], strict=True)
+                    ]
+                collect_learner_action_rows(by_id, payload, rows)
+        self._record_learner_phase(
+            "old_logprob" if old_policy else "reference_logprob", started
+        )
+        return by_id
 
     def _validate_sufficiency_novelty_search_advantages(self) -> None:
         """Assert the exact production formula at the learner payload boundary."""
@@ -5123,8 +5217,9 @@ class VerlAttemptRuntimeAdapter:
             for row in rows
             for value in row.get("query_clipped_values", ())
         ]
+        kl_estimator = self.config["policy"].get("kl_estimator", "full_vocab")
         kl = sum(
-            float(row["full_vocab_kl_local_scaled"]) for row in rows
+            float(row["reference_kl_local_scaled"]) for row in rows
         ) / 4.0
         loss = sum(
             float(row["total_loss_local_scaled"]) for row in rows
@@ -5299,7 +5394,9 @@ class VerlAttemptRuntimeAdapter:
             "raw_ig_std": (
                 float(np.std(raw_ig, dtype=np.float64)) if raw_ig else 0.0
             ),
-            "full_vocab_forward_kl": kl,
+            "reference_kl_estimator": kl_estimator,
+            "reference_kl": kl,
+            ("k3_reference_kl" if kl_estimator == "k3" else "full_vocab_forward_kl"): kl,
             "kl_weighted_loss": 0.01 * kl,
             "total_loss": loss,
             "gradient_norm": self._last_gradient_norm,
@@ -6607,8 +6704,11 @@ class VerlAttemptRuntimeAdapter:
         )
         if backward_profile:
             self.zero_grad()
+            self._reset_learner_profile_peaks()
+            actor_started = time.perf_counter()
             for microbatch in microbatches:
                 self.backward_microbatch(microbatch)
+            self._record_learner_phase("actor_forward_backward", actor_started)
             gradient_norm = self.clip_gradients(
                 float(self.config["policy"]["max_grad_norm"])
             )
@@ -6714,6 +6814,8 @@ class VerlAttemptRuntimeAdapter:
             "optimizer_scheduler_digest_after": optimizer_scheduler_after,
             "checkpoint_writes": int(self._checkpoint_writes),
             "memory_by_phase": memory_by_phase,
+            "learner_phase_peaks": self._attempt_context.get("learner_phase_peaks", {}),
+            "phase_seconds": dict(self._attempt_context["phase_seconds"]),
             "exact_ig_profiles": self._last_exact_ig_profiles,
             "wall_seconds": float(time.perf_counter() - self._stage_started),
             "topology": topology,
@@ -6725,6 +6827,7 @@ class VerlAttemptRuntimeAdapter:
         target_successful_updates: int,
         debug_shape: bool,
     ) -> dict[str, Any]:
+        assert_dynamic_on_policy_sampling(self.config)
         if debug_shape:
             debug_prompt_count = (
                 8 if self.stage == "MICA_ONE_UPDATE" else 4

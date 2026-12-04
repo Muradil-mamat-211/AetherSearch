@@ -98,6 +98,29 @@ def _causal_state_mask(policy_mask: Any) -> Any:
     return result
 
 
+def _reshard_fsdp_modules(model: Any) -> int:
+    count = 0
+    # FSDP2 reshard is non-recursive. Visit children before the root.
+    for module in reversed(tuple(model.modules())):
+        reshard = getattr(module, "reshard", None)
+        if callable(reshard):
+            reshard()
+            count += 1
+    if count < 1:
+        raise RuntimeError("Learner model has no FSDP2 modules to reshard")
+    return count
+
+
+def _move_adamw_moments(optimizer: Any, *, to_cpu: bool) -> None:
+    """Move only parameter-shaped state, preserving AdamW's step counters."""
+    for parameter, state in optimizer.state.items():
+        destination = "cpu" if to_cpu else parameter.device
+        for name in ("exp_avg", "exp_avg_sq", "max_exp_avg_sq"):
+            if name in state:
+                # Wait for the copy before step, checkpoint or digest reads.
+                state[name] = state[name].to(device=destination)
+
+
 def _update_state_digest(digest: Any, value: Any) -> None:
     import torch
 
@@ -458,6 +481,8 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         super().init_model()
+        if self._uses_fused_action_logprobs():
+            self._validate_fused_learner()
         if str(self.config.actor.strategy) != "fsdp2":
             raise RuntimeError("Strict worker requires actor.strategy=fsdp2")
         configured_world_size = int(self.config.actor.fsdp_config.fsdp_size)
@@ -611,6 +636,16 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
         import os
         import torch
 
+        reference_shards = (
+            parameter.to_local() if hasattr(parameter, "to_local") else parameter
+            for parameter in self.ref_module_fsdp.parameters()
+        )
+        reference_shard_devices = sorted({shard.device.type for shard in reference_shards})
+        if self.config.actor.use_dynamic_bsz and reference_shard_devices != ["cpu"]:
+            raise RuntimeError(
+                "Expected CPU-offloaded FSDP2 reference shards after initialization, "
+                f"got {reference_shard_devices}"
+            )
         identity = {
             "rank": int(self.rank),
             "world_size": int(self.world_size),
@@ -619,6 +654,14 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
             "cuda_device": int(torch.cuda.current_device()),
             "device_name": torch.cuda.get_device_name(torch.cuda.current_device()),
             "actor_strategy": str(self.config.actor.strategy),
+            "learner_logprob_backend": getattr(
+                self.config, "project_learner_logprob_backend", "eager"
+            ),
+            "reference_kl_estimator": getattr(
+                self.config, "project_learner_kl_estimator", "full_vocab"
+            ),
+            "actor_optimizer_offload": bool(self.config.actor.fsdp_config.optimizer_offload),
+            "reference_shard_device_types": reference_shard_devices,
             "actor_reshard_after_forward": bool(
                 self.config.actor.fsdp_config.reshard_after_forward
             ),
@@ -1073,18 +1116,7 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
 
     def _reshard_all_actor_modules(self) -> int:
         """Put every composable-FSDP actor module in its canonical sharded state."""
-        count = 0
-        # FSDP2's FSDPModule.reshard() is explicitly non-recursive. Children
-        # must be resharded before the root so checksums do not depend on the
-        # preceding forward/backward materialization state.
-        for module in reversed(tuple(self.actor_module_fsdp.modules())):
-            reshard = getattr(module, "reshard", None)
-            if callable(reshard):
-                reshard()
-                count += 1
-        if count < 1:
-            raise RuntimeError("Actor has no FSDP2 modules to reshard")
-        return count
+        return _reshard_fsdp_modules(self.actor_module_fsdp)
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
     def global_actor_checksum(self) -> str:
@@ -1800,6 +1832,106 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
             torch.cuda.empty_cache()
         return output
 
+    def _uses_fused_action_logprobs(self) -> bool:
+        backend = getattr(self.config, "project_learner_logprob_backend", "eager")
+        if backend not in ("eager", "verl_torch"):
+            raise RuntimeError(f"Unsupported strict learner log-prob backend: {backend}")
+        return backend == "verl_torch"
+
+    def _validate_fused_learner(self) -> None:
+        import torch
+        from verl import __version__ as verl_version
+        from verl.trainer.ppo.core_algos import kl_penalty
+        from verl.utils.experimental.torch_functional import FusedLinearForPPO
+
+        if verl_version != "0.6.1" or not callable(kl_penalty) or not callable(FusedLinearForPPO):
+            raise RuntimeError(f"Fused k3 learner requires veRL 0.6.1, got {verl_version}")
+        if not torch.cuda.is_bf16_supported(including_emulation=False):
+            raise RuntimeError("veRL Torch fused learner requires native CUDA BF16")
+        if (
+            self.config.project_learner_kl_estimator != "k3"
+            or int(self.config.actor.ulysses_sequence_parallel_size) != 1
+            or self.config.model.use_fused_kernels
+            or self.config.model.use_remove_padding
+        ):
+            raise RuntimeError("Fused k3 learner requires the strict padded SP=1 worker")
+        for role, model, fsdp in (
+            ("actor", self.actor_module_fsdp, self.config.actor.fsdp_config),
+            ("reference", self.ref_module_fsdp, self.config.ref.fsdp_config),
+        ):
+            head = model.get_output_embeddings()
+            if (
+                model.config.model_type != "qwen2"
+                or head is not model.lm_head
+                or not isinstance(head, torch.nn.Linear)
+                or head.bias is not None
+                or callable(getattr(head, "reshard", None))
+                or fsdp.reshard_after_forward
+            ):
+                raise RuntimeError(
+                    f"Fused k3 {role} requires a bias-free Qwen2 head owned by "
+                    "the FSDP2 root with reshard_after_forward=False"
+                )
+            if model.config.tie_word_embeddings and (
+                head.weight is not model.get_input_embeddings().weight
+            ):
+                raise RuntimeError(f"Fused k3 {role} lost its tied embedding weight")
+
+    def _forward_fused_action_logprobs(
+        self,
+        model: Any,
+        model_inputs: Mapping[str, Any],
+        policy_mask: Any,
+    ) -> Any:
+        import torch
+        from torch.distributed.tensor import DTensor
+        from verl.utils.experimental.torch_functional import FusedLinearForPPO
+
+        input_ids = model_inputs["input_ids"]
+        attended = model_inputs["attention_mask"].bool()
+        if policy_mask.shape != input_ids.shape or attended.shape != input_ids.shape:
+            raise ValueError("Action and attention masks must match the input shape")
+        state_mask = _causal_state_mask(policy_mask)
+        if bool(((policy_mask | state_mask) & ~attended).any().item()):
+            raise ValueError("Action tokens and their causal states must be attended")
+        targets = input_ids[policy_mask]
+        if targets.numel() == 0:
+            raise ValueError("Fused learner scoring requires at least one action token")
+        head = model.lm_head
+        original_forward = head.forward
+        fused_linear = FusedLinearForPPO()
+
+        def project_action_logprobs(hidden_states: Any) -> Any:
+            # Qwen2 calls this inside its FSDP root forward, after all-gather.
+            # The native backward saves this same weight and recomputes by chunk.
+            weight = head.weight
+            if (
+                isinstance(weight, DTensor)
+                or weight.device != hidden_states.device
+                or weight.dtype != hidden_states.dtype
+                or weight.shape != (model.config.vocab_size, hidden_states.shape[-1])
+                or not weight.is_contiguous()
+            ):
+                raise RuntimeError("Fused learner head must be the full contiguous FSDP2 weight")
+            logprobs, _entropy = fused_linear(
+                hidden_states=hidden_states[state_mask],
+                vocab_weights=weight,
+                input_ids=targets,
+                temperature=1.0,
+            )
+            return logprobs.float()
+
+        head.forward = project_action_logprobs
+        try:
+            values = model(**model_inputs, use_cache=False, return_dict=True).logits
+        finally:
+            head.forward = original_forward
+        if values is None or values.shape != targets.shape:
+            raise RuntimeError("Fused Qwen2 learner did not return one log-prob per action")
+        if not bool(values.detach().isfinite().all().item()):
+            raise RuntimeError("Fused Qwen2 learner returned non-finite action log-probs")
+        return values
+
     def _forward_action_hidden(
         self,
         model: Any,
@@ -1843,51 +1975,76 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
         input_ids: Any,
         policy_mask: Any,
         *,
-        requires_grad: bool,
+        chunk_size: int | None = None,
     ) -> Any:
         import torch
 
-        head = getattr(self.actor_module_fsdp, "lm_head", None)
-        if head is None:
-            raise TypeError("Expected a causal LM with an lm_head")
+        head = self.actor_module_fsdp.lm_head
         state_mask = _causal_state_mask(policy_mask)
         action_hidden = hidden[state_mask]
         targets = input_ids[policy_mask.bool()]
-        logits = head(action_hidden)
-        logprobs = torch.log_softmax(logits.float(), dim=-1).gather(
-            1,
-            targets.unsqueeze(1),
-        ).squeeze(1)
-        if requires_grad and not logprobs.requires_grad:
-            raise RuntimeError("Current action logprobs lost gradients")
-        return logprobs
+        if len(targets) == 0:
+            raise ValueError("Old-policy scoring requires at least one action token")
+        if chunk_size is None:
+            chunk_size = len(targets)
+        rows = []
+        for start in range(0, len(targets), chunk_size):
+            end = start + chunk_size
+            logits = head(action_hidden[start:end])
+            rows.append(
+                torch.log_softmax(logits.float(), dim=-1)
+                .gather(1, targets[start:end].unsqueeze(1))
+                .squeeze(1)
+            )
+        return torch.cat(rows)
+
+    @staticmethod
+    def _learner_device() -> Any:
+        import torch
+
+        return torch.device("cuda", torch.cuda.current_device())
+
+    def _check_learner_scoring_snapshot(self, microbatch: Mapping[str, Any]) -> None:
+        if int(microbatch["snapshot_step"]) != self._snapshot_step:
+            raise RuntimeError("Learner scoring snapshot version mismatch")
+        if self._backward_calls or self._optimizer_steps or self._scheduler_steps:
+            raise RuntimeError("Learner scoring requires the frozen pre-update actor")
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
     def materialize_old_logprobs(self, microbatch: Mapping[str, Any]) -> Any:
         import torch
 
-        device = torch.device("cuda", torch.cuda.current_device())
+        self._check_learner_scoring_snapshot(microbatch)
+        device = self._learner_device()
         input_ids = microbatch["input_ids"].to(device)
         attention_mask = microbatch["attention_mask"].to(device)
         position_ids = microbatch["position_ids"].to(device)
         policy_mask = microbatch["policy_mask"].to(device).bool()
+        model_inputs = {
+            "input_ids": input_ids,
+            "attention_mask": attention_mask,
+            "position_ids": position_ids,
+        }
         try:
             with torch.no_grad():
-                hidden = self._forward_action_hidden(
-                    self.actor_module_fsdp,
-                    {
-                        "input_ids": input_ids,
-                        "attention_mask": attention_mask,
-                        "position_ids": position_ids,
-                    },
-                    inference=True,
-                )
-                values = self._action_logprobs(
-                    hidden,
-                    input_ids,
-                    policy_mask,
-                    requires_grad=False,
-                ).detach()
+                if self._uses_fused_action_logprobs():
+                    values = self._forward_fused_action_logprobs(
+                        self.actor_module_fsdp, model_inputs, policy_mask
+                    )
+                else:
+                    hidden = self._forward_action_hidden(
+                        self.actor_module_fsdp, model_inputs, inference=True
+                    )
+                    values = self._action_logprobs(
+                        hidden,
+                        input_ids,
+                        policy_mask,
+                        chunk_size=(
+                            int(microbatch["action_state_chunk_size"])
+                            if self.config.rollout.log_prob_use_dynamic_bsz
+                            else None
+                        ),
+                    )
         finally:
             self._reshard_all_actor_modules()
         aligned = torch.zeros(
@@ -1897,6 +2054,56 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
         )
         aligned[policy_mask] = values
         return aligned.cpu()
+
+    @register(dispatch_mode=Dispatch.ONE_TO_ALL)
+    def materialize_reference_logprobs(
+        self, microbatch: Mapping[str, Any]
+    ) -> tuple[Any, ...]:
+        import torch
+
+        self._check_learner_scoring_snapshot(microbatch)
+        if not self._uses_fused_action_logprobs():
+            raise RuntimeError("Compact reference log-probs require the fused k3 learner")
+        device = self._learner_device()
+        model_inputs = {
+            key: microbatch[key].to(device)
+            for key in ("input_ids", "attention_mask", "position_ids")
+        }
+        counts = microbatch["policy_mask"].sum(dim=1).tolist()
+        policy_mask = microbatch["policy_mask"].to(device).bool()
+        try:
+            with torch.no_grad():
+                compact = self._forward_fused_action_logprobs(
+                    self.ref_module_fsdp, model_inputs, policy_mask
+                ).detach().cpu()
+                return tuple(row.clone() for row in compact.split(counts))
+        finally:
+            _reshard_fsdp_modules(self.ref_module_fsdp)
+
+    @register(dispatch_mode=Dispatch.ONE_TO_ALL)
+    def materialize_reference_action_hidden(
+        self, microbatch: Mapping[str, Any]
+    ) -> tuple[Any, ...]:
+        import torch
+
+        self._check_learner_scoring_snapshot(microbatch)
+        device = self._learner_device()
+        model_inputs = {
+            key: microbatch[key].to(device)
+            for key in ("input_ids", "attention_mask", "position_ids")
+        }
+        state_mask = _causal_state_mask(microbatch["policy_mask"].to(device))
+        counts = microbatch["policy_mask"].sum(dim=1).tolist()
+        try:
+            with torch.no_grad():
+                hidden = self._forward_action_hidden(
+                    self.ref_module_fsdp, model_inputs, inference=True
+                )
+                compact = hidden[state_mask].cpu()
+                # Make each row own its storage before Ray rebatches it for actor.
+                return tuple(row.clone() for row in compact.split(counts))
+        finally:
+            _reshard_fsdp_modules(self.ref_module_fsdp)
 
     def _trainable_actor_parameters(self) -> tuple[Any, ...]:
         parameters = tuple(
@@ -2145,6 +2352,27 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
         self,
         microbatch: Mapping[str, Any],
     ) -> dict[str, Any]:
+        fused = self._uses_fused_action_logprobs()
+        has_reference_logprobs = "reference_action_logprobs" in microbatch
+        has_reference_states = "reference_action_hidden" in microbatch
+        if (
+            has_reference_logprobs != fused
+            or has_reference_states != (self.config.actor.use_dynamic_bsz and not fused)
+        ):
+            raise RuntimeError("Reference payload must match the learner KL and batching mode")
+        if not has_reference_states:
+            return self._strict_backward_microbatch(microbatch)
+        # The head belongs to the veRL FSDP2 root group. Materialize just
+        # that group's weights for the exact KL projection on every rank.
+        try:
+            self.ref_module_fsdp.unshard()
+            return self._strict_backward_microbatch(microbatch)
+        finally:
+            self.ref_module_fsdp.reshard()
+
+    def _strict_backward_microbatch(
+        self, microbatch: Mapping[str, Any]
+    ) -> dict[str, Any]:
         import torch
 
         calibration_channel = self._gate_calibration_channel
@@ -2169,7 +2397,7 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
                 raise RuntimeError("Calibration entered the strict-step transaction")
         if int(microbatch["snapshot_step"]) != self._snapshot_step:
             raise RuntimeError("Micro-batch snapshot version mismatch")
-        device = torch.device("cuda", torch.cuda.current_device())
+        device = self._learner_device()
         input_ids = microbatch["input_ids"].to(device)
         attention_mask = microbatch["attention_mask"].to(device)
         position_ids = microbatch["position_ids"].to(device)
@@ -2184,20 +2412,44 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
             "attention_mask": attention_mask,
             "position_ids": position_ids,
         }
-        actor_hidden = self._forward_action_hidden(
-            self.actor_module_fsdp,
-            model_inputs,
-            inference=False,
-        )
-        reference_hidden = self._forward_action_hidden(
-            self.ref_module_fsdp,
-            model_inputs,
-            inference=True,
-        )
-        actor_head = getattr(self.actor_module_fsdp, "lm_head")
-        reference_head = getattr(self.ref_module_fsdp, "lm_head")
-        vocabulary_chunk_size = int(microbatch["vocabulary_chunk_size"])
-        action_state_chunk_size = int(microbatch["action_state_chunk_size"])
+        fused = self._uses_fused_action_logprobs()
+        if fused:
+            from verl.trainer.ppo.core_algos import kl_penalty
+
+            counts = policy_mask.sum(dim=1).tolist()
+            ref_rows = microbatch["reference_action_logprobs"]
+            for row, count in zip(ref_rows, counts, strict=True):
+                if row.shape != (count,) or row.requires_grad or row.dtype != torch.float32:
+                    raise RuntimeError(
+                        "Reference log-probs must match the action mask and be detached FP32"
+                    )
+            reference_values = torch.cat(ref_rows).to(device)
+            if not bool(reference_values.isfinite().all().item()):
+                raise RuntimeError("Non-finite reference action log-probs")
+            current_values = self._forward_fused_action_logprobs(
+                self.actor_module_fsdp, model_inputs, policy_mask
+            )
+            if not current_values.requires_grad:
+                raise RuntimeError("Fused learner lost the actor log-prob gradient")
+            current_rows = current_values.split(counts)
+            kl_rows = kl_penalty(current_values, reference_values, "k3").split(counts)
+        else:
+            actor_hidden = self._forward_action_hidden(
+                self.actor_module_fsdp,
+                model_inputs,
+                inference=False,
+            )
+            reference_rows = microbatch.get("reference_action_hidden")
+            if reference_rows is None:
+                reference_hidden = self._forward_action_hidden(
+                    self.ref_module_fsdp,
+                    model_inputs,
+                    inference=True,
+                )
+            actor_head = self.actor_module_fsdp.lm_head
+            reference_head = self.ref_module_fsdp.lm_head
+            vocabulary_chunk_size = int(microbatch["vocabulary_chunk_size"])
+            action_state_chunk_size = int(microbatch["action_state_chunk_size"])
         global_prompt_count = int(microbatch["global_prompt_count"])
         group_size = int(microbatch["group_size"])
         kl_coefficient = float(microbatch["kl_coefficient"])
@@ -2242,6 +2494,8 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
             raise ValueError("trajectory_weights must align with the batch")
         if any(value not in {0.0, 1.0} for value in trajectory_weights):
             raise ValueError("trajectory_weights are binary real/dummy markers")
+        # FSDP averages rank gradients. Use one denominator for the entire
+        # selected set, regardless of rank load or microbatch composition.
         world_scale = float(self.world_size) / float(
             global_prompt_count * group_size
         )
@@ -2268,33 +2522,43 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
             token_count = int(row_mask.sum().detach().cpu().item())
             if token_count < 1:
                 raise RuntimeError("Every optimized trajectory needs action tokens")
-            state_mask = _causal_state_mask(row_mask.unsqueeze(0))[0]
-            actor_action_hidden = actor_hidden[batch_index][state_mask]
-            reference_action_hidden = reference_hidden[batch_index][state_mask]
-            targets = input_ids[batch_index][row_mask]
-            current_blocks: list[Any] = []
-            kl_blocks: list[Any] = []
-            for start in range(0, token_count, action_state_chunk_size):
-                end = min(start + action_state_chunk_size, token_count)
-                actor_logits = actor_head(actor_action_hidden[start:end])
-                with torch.no_grad():
-                    reference_logits = reference_head(
-                        reference_action_hidden[start:end]
-                    ).detach()
-                current_blocks.append(
-                    torch.log_softmax(actor_logits.float(), dim=-1).gather(
-                        1,
-                        targets[start:end].unsqueeze(1),
-                    ).squeeze(1)
-                )
-                kl_blocks.append(
-                    actor_to_reference_full_vocab_kl(
-                        actor_logits,
-                        reference_logits,
-                        vocabulary_chunk_size=vocabulary_chunk_size,
+            if fused:
+                current = current_rows[batch_index]
+                row_kl = kl_rows[batch_index]
+            else:
+                state_mask = _causal_state_mask(row_mask.unsqueeze(0))[0]
+                actor_action_hidden = actor_hidden[batch_index][state_mask]
+                if reference_rows is None:
+                    reference_action_hidden = reference_hidden[batch_index][state_mask]
+                else:
+                    reference_action_hidden = reference_rows[batch_index].to(device)
+                    if reference_action_hidden.shape != actor_action_hidden.shape:
+                        raise RuntimeError("Reference states do not match the actor's action mask")
+                targets = input_ids[batch_index][row_mask]
+                current_blocks: list[Any] = []
+                kl_blocks: list[Any] = []
+                for start in range(0, token_count, action_state_chunk_size):
+                    end = min(start + action_state_chunk_size, token_count)
+                    actor_logits = actor_head(actor_action_hidden[start:end])
+                    with torch.no_grad():
+                        reference_logits = reference_head(
+                            reference_action_hidden[start:end]
+                        ).detach()
+                    current_blocks.append(
+                        torch.log_softmax(actor_logits.float(), dim=-1).gather(
+                            1,
+                            targets[start:end].unsqueeze(1),
+                        ).squeeze(1)
                     )
-                )
-            current = torch.cat(current_blocks)
+                    kl_blocks.append(
+                        actor_to_reference_full_vocab_kl(
+                            actor_logits,
+                            reference_logits,
+                            vocabulary_chunk_size=vocabulary_chunk_size,
+                        )
+                    )
+                current = torch.cat(current_blocks)
+                row_kl = torch.cat(kl_blocks)
             row_turn_ids = turn_ids[batch_index][row_mask]
             if role_localized_mode:
                 labels = microbatch["labels"].to(device)[batch_index]
@@ -2445,7 +2709,7 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
                 local_task_sum + trajectory_weight * trajectory_task_objective
             )
             local_kl_sum = (
-                local_kl_sum + trajectory_weight * torch.cat(kl_blocks).mean()
+                local_kl_sum + trajectory_weight * row_kl.mean()
             )
             if trajectory_weight:
                 ratios.extend(
@@ -2515,7 +2779,7 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
             "query_objective_local_scaled": float(
                 query_objective_value.detach().cpu().item()
             ),
-            "full_vocab_kl_local_scaled": float(
+            "reference_kl_local_scaled": float(
                 kl_objective.detach().cpu().item()
             ),
             "total_loss_local_scaled": float(loss.detach().cpu().item()),
@@ -2584,9 +2848,14 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
             raise RuntimeError("optimizer.step requires accumulated gradients")
         if self._optimizer_steps:
             raise RuntimeError("optimizer.step may execute only once")
+        offload = self.config.actor.fsdp_config.optimizer_offload
+        if offload:
+            _move_adamw_moments(self.actor_optimizer, to_cpu=False)
         self.actor_optimizer.step()
         self._optimizer_steps = 1
         self._attempt_optimizer_committed = True
+        if offload:
+            _move_adamw_moments(self.actor_optimizer, to_cpu=True)
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
     def strict_scheduler_step(self) -> None:
@@ -2611,6 +2880,7 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
         import torch
 
         device = torch.device("cuda", torch.cuda.current_device())
+        torch.cuda.synchronize(device)
         torch.cuda.reset_peak_memory_stats(device)
         return {
             "rank": int(self.rank),
@@ -2624,6 +2894,7 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
         import torch
 
         device = torch.device("cuda", torch.cuda.current_device())
+        torch.cuda.synchronize(device)
         free_bytes, total_bytes = torch.cuda.mem_get_info(device)
         return {
             "rank": int(self.rank),
@@ -2836,6 +3107,8 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
             optimizer=self.actor_optimizer,
             scheduler=self.actor_lr_scheduler,
         )
+        if self.config.actor.fsdp_config.optimizer_offload:
+            _move_adamw_moments(self.actor_optimizer, to_cpu=True)
         source_metadata = json.loads(
             (Path(source) / "metadata.json").read_text(encoding="utf-8")
         )

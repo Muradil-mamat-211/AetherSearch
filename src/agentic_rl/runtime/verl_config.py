@@ -3,7 +3,13 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Mapping
 
-from agentic_rl.config import runtime_owned_section, runtime_section
+from agentic_rl.config import (
+    learner_objective_modes,
+    learner_optimizer_offload,
+    learner_token_budgets,
+    runtime_owned_section,
+    runtime_section,
+)
 from agentic_rl.topology import TopologyPlan
 
 from .environment import retriever_runtime_options
@@ -35,7 +41,13 @@ FORMAL_REQUIRED_FIELDS = (
 
 def unresolved_formal_fields(config: Mapping[str, Any]) -> tuple[str, ...]:
     schedule = config["formal_schedule"]
-    return tuple(field for field in FORMAL_REQUIRED_FIELDS if schedule.get(field) is None)
+    dynamic = bool(learner_token_budgets(config))
+    return tuple(
+        field
+        for field in FORMAL_REQUIRED_FIELDS
+        if schedule.get(field) is None
+        and (field != "learner_micro_batch_size" or not dynamic)
+    )
 
 
 def assert_formal_hyperparameters_approved(config: Mapping[str, Any]) -> None:
@@ -43,6 +55,38 @@ def assert_formal_hyperparameters_approved(config: Mapping[str, Any]) -> None:
     if unresolved:
         raise RuntimeConfigurationError(
             "Formal hyperparameters require user approval: " + ", ".join(unresolved)
+        )
+
+
+def assert_dynamic_on_policy_sampling(config: Mapping[str, Any]) -> None:
+    if not learner_token_budgets(config):
+        return
+    rollout = runtime_section(config, "rollout")
+    expected = {
+        "do_sample": True,
+        "temperature": 1.0,
+        "sampling_top_p": 1.0,
+        "min_p": 0.0,
+        "repetition_penalty": 1.0,
+        "presence_penalty": 0.0,
+        "frequency_penalty": 0.0,
+    }
+    observed = {
+        **rollout,
+        "do_sample": rollout.get("do_sample", True),
+        "sampling_top_p": rollout.get("sampling_top_p", rollout["top_p"]),
+    }
+    mismatches = [
+        f"{key}={observed.get(key)!r} (requires {value!r})"
+        for key, value in expected.items()
+        if observed.get(key) != value
+    ]
+    if rollout["top_k"] not in (0, -1):
+        mismatches.append(f"top_k={rollout['top_k']!r} (requires disabled top-k)")
+    if mismatches:
+        raise RuntimeConfigurationError(
+            "Strict dynamic learner uses raw actor logprobs and requires an "
+            "unfiltered rollout distribution: " + ", ".join(mismatches)
         )
 
 
@@ -81,6 +125,8 @@ def build_verl_config(
     topology = TopologyPlan.from_config(project_config)
     rollout = runtime_section(project_config, "rollout")
     learner = project_config["learner"]
+    token_budgets = learner_token_budgets(project_config)
+    logprob_backend, kl_estimator = learner_objective_modes(project_config)
     schedule = project_config["formal_schedule"]
     exact_ig = project_config["exact_ig"]
     ray_config = runtime_owned_section(project_config, "ray")
@@ -95,6 +141,11 @@ def build_verl_config(
             learner["gradient_checkpointing"]
         )
         config.actor_rollout_ref.model.use_remove_padding = False
+        # The strict worker calls the fused operator under the learner root.
+        # veRL's model-wide patch would also change the Exact-IG Qwen2 class.
+        config.actor_rollout_ref.model.use_fused_kernels = False
+        config.actor_rollout_ref.project_learner_logprob_backend = logprob_backend
+        config.actor_rollout_ref.project_learner_kl_estimator = kl_estimator
         config.actor_rollout_ref.model.override_config = {
             "attn_implementation": "flash_attention_2",
         }
@@ -187,6 +238,8 @@ def build_verl_config(
 
         actor = config.actor_rollout_ref.actor
         actor.strategy = "fsdp2"
+        actor.ulysses_sequence_parallel_size = 1
+        actor.use_dynamic_bsz = bool(token_budgets)
         actor.ppo_epochs = 1
         actor.shuffle = False
         actor.loss_agg_mode = "token-mean"
@@ -199,7 +252,7 @@ def build_verl_config(
         actor.fsdp_config.model_dtype = "fp32"
         actor.fsdp_config.dtype = "bfloat16"
         actor.fsdp_config.param_offload = False
-        actor.fsdp_config.optimizer_offload = False
+        actor.fsdp_config.optimizer_offload = learner_optimizer_offload(project_config)
         actor.fsdp_config.offload_policy = False
         actor.fsdp_config.use_torch_compile = False
 
@@ -212,10 +265,22 @@ def build_verl_config(
         ref.fsdp_config.model_dtype = "bfloat16"
         ref.fsdp_config.dtype = "bfloat16"
         ref.fsdp_config.use_torch_compile = False
+        # veRL 0.6.1 applies the native CPUOffloadPolicy to the FSDP2 ref role.
+        # Keep the separate manual parameter migration path disabled.
         ref.fsdp_config.param_offload = False
         ref.fsdp_config.offload_policy = False
 
         verl_rollout = config.actor_rollout_ref.rollout
+        verl_rollout.log_prob_use_dynamic_bsz = bool(token_budgets)
+        ref.log_prob_use_dynamic_bsz = bool(token_budgets)
+        if token_budgets:
+            actor.ppo_max_token_len_per_gpu = token_budgets["ppo_max_token_len_per_gpu"]
+            verl_rollout.log_prob_max_token_len_per_gpu = token_budgets[
+                "old_log_prob_max_token_len_per_gpu"
+            ]
+            ref.log_prob_max_token_len_per_gpu = token_budgets[
+                "ref_log_prob_max_token_len_per_gpu"
+            ]
         verl_rollout.name = "vllm"
         verl_rollout.mode = "async"
         verl_rollout.dtype = "bfloat16"
@@ -339,14 +404,15 @@ def build_verl_config(
                 optimizer.lr_warmup_steps = int(warmup)
             else:
                 optimizer.lr_warmup_steps_ratio = float(warmup)
-            micro_batch = int(schedule["learner_micro_batch_size"])
-            actor.ppo_micro_batch_size_per_gpu = micro_batch
+            if not token_budgets:
+                micro_batch = int(schedule["learner_micro_batch_size"])
+                actor.ppo_micro_batch_size_per_gpu = micro_batch
+                verl_rollout.log_prob_micro_batch_size_per_gpu = micro_batch
+                ref.log_prob_micro_batch_size_per_gpu = micro_batch
             actor.ppo_mini_batch_size = (
                 int(project_config["selection"]["maximum_selected_prompts"])
                 * int(rollout["group_size"])
             )
-            verl_rollout.log_prob_micro_batch_size_per_gpu = micro_batch
-            ref.log_prob_micro_batch_size_per_gpu = micro_batch
             config.actor_rollout_ref.project_scheduler_mode = (
                 "successful_update_constant_with_warmup"
             )
@@ -355,7 +421,8 @@ def build_verl_config(
             )
         else:
             # Topology/config inspection may not initialize a model or optimizer.
-            actor.ppo_micro_batch_size_per_gpu = 1
+            if not token_budgets:
+                actor.ppo_micro_batch_size_per_gpu = 1
             actor.ppo_mini_batch_size = 4
 
     return config

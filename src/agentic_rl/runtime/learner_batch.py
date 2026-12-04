@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 import numpy as np
 import torch
@@ -341,10 +341,58 @@ def pack_prompt_groups_by_action_tokens(
     return tuple(tuple(values) for values in assignments)
 
 
+def _split_rank_by_token_budget(
+    trajectories: Sequence[PreparedTrajectory],
+    *,
+    budget: int,
+    budget_name: str,
+    rank: int,
+) -> list[tuple[PreparedTrajectory, ...]]:
+    from verl.utils.seqlen_balancing import (
+        calculate_workload,
+        ceildiv,
+        get_seqlen_balanced_partitions,
+    )
+
+    if not trajectories:
+        return []
+    lengths = [len(item.record.input_ids) for item in trajectories]
+    for item, length in zip(trajectories, lengths, strict=True):
+        if length < 1 or length > budget:
+            raise ValueError(
+                f"{budget_name}={budget} cannot batch trajectory "
+                f"{item.record.trajectory_id!r} (prompt "
+                f"{item.record.prompt_global_id!r}, rank={rank}, "
+                f"input_tokens={length}, sequence_parallel_size=1). "
+                "The budget must accommodate the entire prompt, actions, and "
+                "observations of one trajectory."
+            )
+
+    workloads = [calculate_workload(length) for length in lengths]
+    initial_splits = ceildiv(sum(lengths), budget)
+    pending = get_seqlen_balanced_partitions(workloads, initial_splits, equal_size=False)
+    pending.reverse()
+    chunks = []
+    while pending:
+        indices = pending.pop()
+        # Karmarkar-Karp balances work approximately. Our dense forward
+        # also materializes padded positions, so check B times local width.
+        if len(indices) * max(lengths[index] for index in indices) <= budget:
+            chunks.append(tuple(trajectories[index] for index in indices))
+            continue
+        subpartitions = get_seqlen_balanced_partitions(
+            [workloads[index] for index in indices], 2, equal_size=False
+        )
+        pending.extend([indices[index] for index in part] for part in reversed(subpartitions))
+    return chunks
+
+
 def build_synchronized_microbatch_rounds(
     assignments: Sequence[Sequence[PreparedTrajectory]],
     *,
-    micro_batch_size_per_rank: int,
+    micro_batch_size_per_rank: int | None = None,
+    max_token_len_per_gpu: int | None = None,
+    budget_name: str = "max_token_len_per_gpu",
     pad_token_id: int,
     snapshot_step: int,
     global_prompt_count: int,
@@ -355,15 +403,16 @@ def build_synchronized_microbatch_rounds(
     lambda_decision: float = 0.0,
     lambda_query: float = 0.0,
 ) -> tuple[tuple[dict[str, Any], ...], ...]:
-    """Build equal-shape rank payloads for every FSDP collective round.
+    """Build one payload per rank for every FSDP collective round.
 
-    Short ranks are padded with a real local trajectory carrying weight zero.
-    The dummy still executes the same collectives, but contributes no task or
-    KL gradient.
+    Static mode uses a shared padded shape. Dynamic mode has rank-local
+    shapes at SP=1 and enforces the padded-token budget on each payload.
+    Filler rows participate in collectives with zero task and KL weight.
     """
 
-    if micro_batch_size_per_rank <= 0:
-        raise ValueError("micro_batch_size_per_rank must be positive")
+    dynamic = max_token_len_per_gpu is not None
+    if dynamic == (micro_batch_size_per_rank is not None):
+        raise ValueError("Choose exactly one learner microbatch limit")
     if not assignments:
         raise ValueError("At least one FSDP rank assignment is required")
     global_filler = next(
@@ -372,13 +421,31 @@ def build_synchronized_microbatch_rounds(
     )
     if global_filler is None:
         raise ValueError("At least one selected trajectory is required")
-    chunks = [
-        [
-            tuple(values[start : start + micro_batch_size_per_rank])
-            for start in range(0, len(values), micro_batch_size_per_rank)
+    if dynamic:
+        if max_token_len_per_gpu <= 0:
+            raise ValueError(f"{budget_name} must be positive")
+        chunks = [
+            _split_rank_by_token_budget(
+                values, budget=max_token_len_per_gpu, budget_name=budget_name, rank=rank
+            )
+            for rank, values in enumerate(assignments)
         ]
-        for values in assignments
-    ]
+        global_filler = min(
+            (item for values in assignments for item in values),
+            key=lambda item: len(item.record.input_ids),
+        )
+        minimum_rows = 1
+    else:
+        if micro_batch_size_per_rank <= 0:
+            raise ValueError("micro_batch_size_per_rank must be positive")
+        chunks = [
+            [
+                tuple(values[start : start + micro_batch_size_per_rank])
+                for start in range(0, len(values), micro_batch_size_per_rank)
+            ]
+            for values in assignments
+        ]
+        minimum_rows = micro_batch_size_per_rank
     round_count = max(len(values) for values in chunks)
     rounds: list[tuple[dict[str, Any], ...]] = []
     for round_index in range(round_count):
@@ -394,14 +461,14 @@ def build_synchronized_microbatch_rounds(
             ]
             filler = (
                 assignments[rank][0]
-                if assignments[rank]
+                if assignments[rank] and not dynamic
                 else global_filler
             )
-            while len(weighted) < micro_batch_size_per_rank:
+            while len(weighted) < minimum_rows:
                 weighted.append(WeightedPreparedTrajectory(filler, 0.0))
             weighted_by_rank.append(weighted)
 
-        maximum_sequence = max(
+        maximum_sequence = None if dynamic else max(
             len(item.prepared.record.input_ids)
             for rank_values in weighted_by_rank
             for item in rank_values
@@ -409,7 +476,9 @@ def build_synchronized_microbatch_rounds(
         rank_payloads = tuple(
             _collate_rank_payload(
                 values,
-                sequence_length=maximum_sequence,
+                sequence_length=maximum_sequence or max(
+                    len(item.prepared.record.input_ids) for item in values
+                ),
                 pad_token_id=pad_token_id,
                 snapshot_step=snapshot_step,
                 global_prompt_count=global_prompt_count,
@@ -424,6 +493,46 @@ def build_synchronized_microbatch_rounds(
         )
         rounds.append(rank_payloads)
     return tuple(rounds)
+
+
+def collect_learner_action_rows(
+    destination: dict[str, torch.Tensor],
+    payload: Mapping[str, Any],
+    rows: Sequence[torch.Tensor],
+) -> None:
+    """Map worker output rows back to their original trajectories."""
+    for trajectory_id, weight, mask, row in zip(
+        payload["trajectory_ids"],
+        payload["trajectory_weights"],
+        payload["policy_mask"],
+        rows,
+        strict=True,
+    ):
+        if weight == 0.0:
+            continue
+        if trajectory_id in destination or row.shape[0] != int(mask.sum().item()):
+            raise RuntimeError(f"Invalid learner action rows for {trajectory_id!r}")
+        destination[trajectory_id] = row
+
+
+def attach_learner_action_rows(
+    payload: dict[str, Any],
+    old_by_id: Mapping[str, torch.Tensor],
+    reference_by_id: Mapping[str, torch.Tensor],
+    *,
+    reference_logprobs: bool = False,
+) -> None:
+    """Restore old scores and attach the aligned compact reference payload."""
+    reference_key = (
+        "reference_action_logprobs" if reference_logprobs else "reference_action_hidden"
+    )
+    reference_rows = []
+    for index, (trajectory_id, mask) in enumerate(
+        zip(payload["trajectory_ids"], payload["policy_mask"], strict=True)
+    ):
+        payload["old_logprobs"][index, mask] = old_by_id[trajectory_id]
+        reference_rows.append(reference_by_id[trajectory_id])
+    payload[reference_key] = reference_rows
 
 
 def _collate_rank_payload(

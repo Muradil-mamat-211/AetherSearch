@@ -16,9 +16,34 @@ The entry recipe composes four independent concerns:
 
 The default `train_5x48gb.yaml` assigns GPU 0 to the hybrid retriever and
 asynchronous evaluator. GPUs 1–4 run the four FSDP2 ranks and four `TP=1` vLLM
-replicas. It uses `top_p=1.0` for training rollout and shares the per-GPU runtime
-capacity settings of the reference recipe. RAGEN-2 prompt selection uses a
-cumulative Outcome variance mass of `0.90`.
+replicas. It uses `top_p=1.0` for training rollout. RAGEN-2 prompt selection uses
+a cumulative Outcome variance mass of `0.90`.
+
+The five-GPU recipe enables dynamic token batching in `runtime.learner` at
+sequence parallel size 1. The actor update, old-policy forward, and
+fixed-reference forward each use a budget of 32768 padded input tokens
+per learner GPU. Each trajectory includes the prompt, sampled
+actions, and retrieval observations. To tune learner capacity, override the
+three budget keys in a local recipe that extends `train_5x48gb.yaml`.
+
+The five-GPU learner uses veRL 0.6.1's Torch FusedLinearForPPO for actor, old
+policy, and fixed reference action log-probs. Old scores still come from the
+frozen pre-update learner actor. The reference caches detached per-action
+scores on CPU. The actor uses one differentiable score per action for PPO
+and veRL k3, with the existing KL coefficient and reductions. The worker runs
+the fused head inside the Qwen2 FSDP2 root's forward. Backward recomputes
+temporary vocabulary blocks rather than saving them across the microbatch.
+To explicitly select the prior exact KL for comparison, set
+policy.kl_estimator to full_vocab, policy.full_vocab_reference_kl to true,
+and runtime.learner.logprob_backend to eager in a local recipe.
+
+
+On GPUs 1–4, veRL synchronizes the actor weights to the colocated vLLM
+replicas at the rollout boundary and sleeps those replicas for learner
+computation. The fixed reference uses native FSDP2 CPU parameter offload.
+The actor's AdamW moments reside on the CPU between optimizer steps and are
+loaded to the actor parameter devices for the single step. The optimizer
+offload and token budgets require target-GPU memory and throughput validation.
 
 Every evaluation scheduled at a 20-update checkpoint uses all 1,400 rows of
 [`muradil211/AetherSearch_Eval_1400`](https://huggingface.co/datasets/muradil211/AetherSearch_Eval_1400),

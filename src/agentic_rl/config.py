@@ -126,6 +126,57 @@ def runtime_section(config: Mapping[str, Any], name: str) -> dict[str, Any]:
     return result
 
 
+def learner_token_budgets(config: Mapping[str, Any]) -> dict[str, int]:
+    """Resolve runtime-owned budgets, or an empty mapping for static runs."""
+    learner = config.get("runtime", {}).get("learner", {})
+    if not isinstance(learner, Mapping):
+        raise ConfigError("runtime.learner must be a mapping")
+    dynamic = learner.get("use_dynamic_bsz", False)
+    if type(dynamic) is not bool:
+        raise ConfigError("runtime.learner.use_dynamic_bsz must be a boolean")
+    if not dynamic:
+        return {}
+    budgets = {}
+    for key in (
+        "ppo_max_token_len_per_gpu",
+        "old_log_prob_max_token_len_per_gpu",
+        "ref_log_prob_max_token_len_per_gpu",
+    ):
+        value = learner.get(key)
+        if type(value) is not int or value <= 0:
+            raise ConfigError(f"runtime.learner.{key} must be a positive integer")
+        budgets[key] = value
+    return budgets
+
+
+def learner_optimizer_offload(config: Mapping[str, Any]) -> bool:
+    enabled = runtime_section(config, "learner").get("optimizer_offload", False)
+    if type(enabled) is not bool:
+        raise ConfigError("runtime.learner.optimizer_offload must be a boolean")
+    return enabled
+
+
+def learner_objective_modes(config: Mapping[str, Any]) -> tuple[str, str]:
+    """Resolve the strict learner's log-prob backend and reference KL."""
+    backend = runtime_section(config, "learner").get("logprob_backend", "eager")
+    if backend not in ("eager", "verl_torch"):
+        raise ConfigError("runtime.learner.logprob_backend must be eager or verl_torch")
+    policy = config["policy"]
+    estimator = policy.get("kl_estimator", "full_vocab")
+    if estimator not in ("full_vocab", "k3"):
+        raise ConfigError("policy.kl_estimator must be full_vocab or k3")
+    _require_equal(
+        policy["full_vocab_reference_kl"],
+        estimator == "full_vocab",
+        "policy.full_vocab_reference_kl",
+    )
+    if (backend == "verl_torch") != (estimator == "k3"):
+        raise ConfigError("The strict learner pairs verl_torch with k3 and eager with full_vocab")
+    if estimator == "k3" and not learner_token_budgets(config):
+        raise ConfigError("The strict k3 learner requires dynamic actor, old and reference batching")
+    return backend, estimator
+
+
 def allow_legacy_runtime_fields(config: Mapping[str, Any]) -> bool:
     """Return whether this composition explicitly opts into the old layout."""
 
@@ -482,6 +533,8 @@ def validate_config(config: Mapping[str, Any]) -> None:
     plan = validate_topology(config)
     validate_resources(config, plan)
     validate_backend_compatibility(config, plan)
+    learner_token_budgets(config)
+    learner_optimizer_offload(config)
     validate_algorithm_contract(config)
 
 
@@ -600,11 +653,7 @@ def validate_algorithm_contract(config: Mapping[str, Any]) -> None:
         "prompt_trajectory_action_token_mean",
         "policy.kl_reduction",
     )
-    _require_equal(
-        policy["full_vocab_reference_kl"],
-        True,
-        "policy.full_vocab_reference_kl",
-    )
+    learner_objective_modes(config)
     _require_equal(
         policy["entropy_coefficient"],
         0.0,
@@ -1447,6 +1496,7 @@ def validate_algorithm_contract(config: Mapping[str, Any]) -> None:
         "task_reduction",
         "kl_reduction",
         "full_vocab_reference_kl",
+        "kl_estimator",
         "kl_action_state_chunk_size",
         "kl_vocabulary_chunk_size",
         "kl_coefficient",
