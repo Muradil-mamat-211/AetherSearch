@@ -33,6 +33,7 @@ from agentic_rl.exact_ig.target_schema import (
     TARGET_TOKENIZATION_POLICY,
 )
 from agentic_rl.topology import TopologyError, TopologyPlan, materialize_topology
+from agentic_rl.policy.strict_onpolicy_loss import CLIPPING_MODE, DAPO_TOKEN_CLIPPING_MODE
 from agentic_rl.runtime.resource_plan import (
     RuntimeResourcePlanError,
     build_control_actor_resource_plan,
@@ -616,33 +617,32 @@ def validate_algorithm_contract(config: Mapping[str, Any]) -> None:
     _require_equal(policy["optimizer_steps_per_successful_update"], 1, "policy.optimizer_steps_per_successful_update")
     _require_equal(policy["kl_coefficient"], 0.01, "policy.kl_coefficient")
     _require_equal(policy["strict_on_policy"], True, "policy.strict_on_policy")
-    _require_equal(policy["ratio_level"], "turn", "policy.ratio_level")
     _require_equal(policy["ratio_hardcoded"], False, "policy.ratio_hardcoded")
-    _require_equal(
-        policy["clipping_mode"],
-        "a2tgpo_adaptive_turn_level",
-        "policy.clipping_mode",
-    )
-    _require_equal(
-        policy["adaptive_clip_beta"],
-        0.3,
-        "policy.adaptive_clip_beta",
-    )
-    _require_equal(
-        policy["adaptive_clip_epsilon_low"],
-        0.003,
-        "policy.adaptive_clip_epsilon_low",
-    )
-    _require_equal(
-        policy["adaptive_clip_epsilon_high"],
-        0.004,
-        "policy.adaptive_clip_epsilon_high",
-    )
-    _require_equal(
-        policy["answer_clip_scale"],
-        1.0,
-        "policy.answer_clip_scale",
-    )
+    if policy["clipping_mode"] == DAPO_TOKEN_CLIPPING_MODE:
+        _require_equal(policy["ratio_level"], "token", "policy.ratio_level")
+        low = policy.get("clip_epsilon_low")
+        high = policy.get("clip_epsilon_high")
+        if (
+            type(low) not in (int, float)
+            or type(high) not in (int, float)
+            or not 0.0 < low < 1.0
+            or not low < high < math.inf
+        ):
+            raise ConfigError(
+                "DAPO Clip-Higher requires policy.clip_epsilon_low in (0, 1) "
+                "and a larger, finite policy.clip_epsilon_high"
+            )
+    else:
+        _require_equal(policy["ratio_level"], "turn", "policy.ratio_level")
+        _require_equal(policy["clipping_mode"], CLIPPING_MODE, "policy.clipping_mode")
+        _require_equal(policy["adaptive_clip_beta"], 0.3, "policy.adaptive_clip_beta")
+        _require_equal(
+            policy["adaptive_clip_epsilon_low"], 0.003, "policy.adaptive_clip_epsilon_low"
+        )
+        _require_equal(
+            policy["adaptive_clip_epsilon_high"], 0.004, "policy.adaptive_clip_epsilon_high"
+        )
+        _require_equal(policy["answer_clip_scale"], 1.0, "policy.answer_clip_scale")
     _require_equal(
         policy["task_reduction"],
         "prompt_trajectory_action_token_mean",
@@ -1489,6 +1489,8 @@ def validate_algorithm_contract(config: Mapping[str, Any]) -> None:
         "ratio_level",
         "ratio_hardcoded",
         "clipping_mode",
+        "clip_epsilon_low",
+        "clip_epsilon_high",
         "adaptive_clip_beta",
         "adaptive_clip_epsilon_low",
         "adaptive_clip_epsilon_high",

@@ -70,6 +70,9 @@ RL runtime supervisor.
 
 GPU 0 serves retrieval and asynchronous evaluation. GPUs 1–4 run the four FSDP2
 ranks and one vLLM replica per rank. The training rollout uses `top_p=1.0`.
+The default learner broadcasts turn-level advantage to its action tokens,
+computes token-level ratios, and applies DAPO Clip-Higher with ratio bounds
+`[0.80, 1.28]` before one strict optimizer step.
 Use `--config recipes/rl/train_4x48gb.yaml` for the published four-GPU reference
 configuration, whose rollout uses `top_p=0.95`.
 

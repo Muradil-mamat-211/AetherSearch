@@ -11,6 +11,7 @@ from torch import distributed as dist
 from torch import multiprocessing as mp
 
 from agentic_rl.policy.reference_kl import actor_to_reference_full_vocab_kl
+from agentic_rl.policy.strict_onpolicy_loss import CLIPPING_MODE, DAPO_TOKEN_CLIPPING_MODE
 from agentic_rl.runtime.fsdp_worker import StrictOnPolicyFSDP2Worker
 
 
@@ -156,7 +157,8 @@ def test_fused_qwen2_rejects_padding_as_first_action_context():
         worker._forward_fused_action_logprobs(actor, inputs, mask)
 
 
-def test_real_cpu_fsdp2_native_k3_single_update(monkeypatch):
+@pytest.mark.parametrize("clipping_mode", (CLIPPING_MODE, DAPO_TOKEN_CLIPPING_MODE))
+def test_real_cpu_fsdp2_native_k3_single_update(monkeypatch, clipping_mode):
     from torch.distributed.device_mesh import init_device_mesh
     from torch.distributed.fsdp import MixedPrecisionPolicy
     from torch.distributed.tensor import DTensor
@@ -186,8 +188,12 @@ def test_real_cpu_fsdp2_native_k3_single_update(monkeypatch):
         worker = object.__new__(StrictOnPolicyFSDP2Worker)
         worker.config = SimpleNamespace(
             project_learner_logprob_backend="verl_torch",
+            project_learner_clipping_mode=clipping_mode,
             actor=SimpleNamespace(
-                use_dynamic_bsz=True, fsdp_config=SimpleNamespace(optimizer_offload=True)
+                use_dynamic_bsz=True,
+                fsdp_config=SimpleNamespace(optimizer_offload=True),
+                clip_ratio_low=0.20,
+                clip_ratio_high=0.28,
             ),
         )
         worker._world_size = 1
@@ -222,9 +228,31 @@ def test_real_cpu_fsdp2_native_k3_single_update(monkeypatch):
             prompt_global_ids=["cpu-fsdp"] * batch_size,
             trajectory_ids=[str(row) for row in range(batch_size)],
         )
+        if clipping_mode == DAPO_TOKEN_CLIPPING_MODE:
+            # Ratios on opposite sides in the same turn must be clipped
+            # separately, in the direction selected by that turn's advantage.
+            ratios = torch.tensor([1.6, 0.65, 1.0, 0.5, 1.6, 1.0, 0.7, 1.35])
+            payload["old_logprobs"][mask] -= ratios.log()
+            payload["advantage_by_turn"] = [{0: 1.0}, {0: -1.0}, {0: 0.0}]
+            payload["answer_turn_ids"][0] = ()
+            payload["normalized_ig_by_turn"][0] = {0: 6.0}
         worker.strict_zero_grad()
         metrics = worker.strict_backward_microbatch(payload)
-        assert metrics["ratio_mean"] == pytest.approx(1.0)
+        if clipping_mode == DAPO_TOKEN_CLIPPING_MODE:
+            assert metrics["ratio_level"] == "token"
+            torch.testing.assert_close(
+                torch.from_numpy(metrics["token_ratio_values"]), ratios
+            )
+            assert metrics["clip_fraction"] == pytest.approx(2 / ratios.numel())
+            turns = metrics["turn_runtime_metrics"]
+            assert [turn["token_clipped_low_count"] for turn in turns] == [0, 1, 0]
+            assert [turn["token_clipped_high_count"] for turn in turns] == [1, 0, 0]
+            expected_objective = ((1.28 + 0.65 + 1.0) - (0.8 + 1.6 + 1.0)) / 9
+            assert metrics["main_objective_local_scaled"] == pytest.approx(
+                expected_objective, abs=1e-6
+            )
+        else:
+            assert metrics["ratio_mean"] == pytest.approx(1.0)
         assert metrics["reference_kl_local_scaled"] >= -1e-7
         torch.testing.assert_close(actor.lm_head.weight.to_local(), original_weight)
         assert actor.lm_head.weight is actor.get_input_embeddings().weight

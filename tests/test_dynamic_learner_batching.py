@@ -72,6 +72,13 @@ def test_five_gpu_training_entry_resolves_all_three_budgets(tmp_path):
     effective = build_verl_config(config, require_optimizer=True).actor_rollout_ref
     assert config["policy"]["kl_estimator"] == "k3"
     assert config["policy"]["full_vocab_reference_kl"] is False
+    assert config["policy"]["ratio_level"] == "token"
+    assert config["policy"]["clipping_mode"] == "dapo_clip_higher_token_level"
+    assert config["policy"]["clip_epsilon_low"] == 0.20
+    assert config["policy"]["clip_epsilon_high"] == 0.28
+    assert effective.project_learner_clipping_mode == "dapo_clip_higher_token_level"
+    assert effective.actor.clip_ratio_low == 0.20
+    assert effective.actor.clip_ratio_high == 0.28
     assert effective.project_learner_logprob_backend == "verl_torch"
     assert effective.project_learner_kl_estimator == "k3"
     assert effective.model.use_fused_kernels is False
@@ -95,6 +102,7 @@ def test_five_gpu_training_entry_resolves_all_three_budgets(tmp_path):
     assert effective.rollout.max_model_len == 8192
     assert effective.rollout.max_num_seqs == 64
     assert effective.rollout.max_num_batched_tokens == 8192
+    assert effective.rollout.gpu_memory_utilization == 0.5
     assert effective.rollout.top_p == 1.0
     assert_dynamic_on_policy_sampling(config)
 

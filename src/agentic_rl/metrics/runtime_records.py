@@ -762,7 +762,11 @@ def build_trajectory_and_turn_records(
                             if advantage is not None and is_terminal
                             else None
                         ),
+                        "ratio_level": runtime.get("ratio_level"),
                         "turn_ratio": runtime.get("ratio"),
+                        "token_ratio_mean": runtime.get("token_ratio_mean"),
+                        "token_clipped_low_count": runtime.get("token_clipped_low_count"),
+                        "token_clipped_high_count": runtime.get("token_clipped_high_count"),
                         "clip_scale": runtime.get("clip_scale"),
                         "clip_lower": runtime.get("clip_lower"),
                         "clip_upper": runtime.get("clip_upper"),

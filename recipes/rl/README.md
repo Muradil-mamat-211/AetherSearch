@@ -19,6 +19,13 @@ asynchronous evaluator. GPUs 1–4 run the four FSDP2 ranks and four `TP=1` vLLM
 replicas. It uses `top_p=1.0` for training rollout. RAGEN-2 prompt selection uses
 a cumulative Outcome variance mass of `0.90`.
 
+Each eligible Search or Answer turn provides one advantage to its action
+tokens. The learner computes a new/old ratio for each action token and applies
+DAPO Clip-Higher with `policy.clip_epsilon_low=0.20` and
+`policy.clip_epsilon_high=0.28`. Update-level ratio and clip metrics use action
+tokens, and turn records include the token ratio mean and signed clipping
+counts. The four-GPU reference profile uses adaptive turn-level clipping.
+
 The five-GPU recipe enables dynamic token batching in `runtime.learner` at
 sequence parallel size 1. The actor update, old-policy forward, and
 fixed-reference forward each use a budget of 32768 padded input tokens

@@ -23,6 +23,7 @@ from agentic_rl.policy.strict_onpolicy_loss import (
     a2tgpo_adaptive_turn_objective,
     adaptive_clip_scale,
     combine_task_and_kl,
+    dapo_token_objective,
 )
 from agentic_rl.policy.turn_ratio import compute_turn_ratios
 
@@ -78,6 +79,25 @@ def test_reference_model_must_be_eval_and_frozen() -> None:
     reference.train()
     with pytest.raises(ValueError, match="eval mode"):
         assert_reference_frozen(reference)
+
+
+def test_dapo_clips_each_action_ratio_with_its_turn_advantage() -> None:
+    expected_ratios = torch.tensor([1.6, 0.65, 0.5, 1.6], dtype=torch.float64)
+    old = torch.full_like(expected_ratios, -3.0)
+    current = (old + expected_ratios.log()).requires_grad_()
+    advantages = torch.tensor([2.0, 2.0, -1.0, -1.0], requires_grad=True)
+    result = dapo_token_objective(
+        current, old, advantages, epsilon_low=0.20, epsilon_high=0.28
+    )
+    torch.testing.assert_close(result.ratios, expected_ratios)
+    torch.testing.assert_close(
+        result.objectives, current.new_tensor([2 * 1.28, 2 * 0.65, -0.8, -1.6])
+    )
+    assert result.clipped_low.tolist() == [False, False, True, False]
+    assert result.clipped_high.tolist() == [True, False, False, False]
+    result.objectives.sum().backward()
+    torch.testing.assert_close(current.grad, current.new_tensor([0, 1.3, 0, -1.6]))
+    assert advantages.grad is None
 
 
 def test_turn_ratio_is_near_one_but_differentiable() -> None:

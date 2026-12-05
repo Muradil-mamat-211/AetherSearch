@@ -82,8 +82,8 @@ and dataset payloads remain in their linked Hugging Face repositories.
 - Raw outcome-variance filtering focuses updates on high-signal prompts.
 - Retrieval utility is evaluated only after prompt filtering.
 - Search actions receive both immediate and delayed retrieval-based credit.
-- Turn-level on-policy optimization combines adaptive clipping with
-  frozen-reference regularization.
+- Turn-level credit drives per-action-token PPO with DAPO Clip-Higher and
+  frozen-reference regularization in the default five-GPU recipe.
 - Algorithm configuration is decoupled from hardware topology.
 
 ## Evaluation Results
@@ -177,8 +177,8 @@ directly from the SFT stage.
 
 AetherSearch first identifies prompts with informative outcome variation, then
 measures retrieval utility only for selected groups. Search actions receive
-immediate and delayed information-based credit before turn-level optimization
-under a frozen reference.
+immediate and delayed information-based credit. The default five-GPU learner
+applies that credit at each action token under a frozen reference.
 
 <div align="center">
 
@@ -191,7 +191,8 @@ under a frozen reference.
 > 🧠 **Method at a glance.** AetherSearch samples grouped on-policy
 > trajectories, prioritizes prompts by raw terminal-outcome variance, scores
 > the utility of retrieved evidence for selected groups, assigns multi-step
-> Search and terminal Answer credit, and performs one turn-level policy update.
+> Search and terminal Answer credit, and performs one policy update with
+> token-level ratios and clipping.
 
 ### 1. Rollout and terminal outcome
 
@@ -227,7 +228,7 @@ The public training path is:
 \rightarrow
 \text{Search and Answer credit}
 \rightarrow
-\text{turn-level policy optimization}
+\text{token-level ratio and clipping}
 \rightarrow
 \text{reference regularization}
 }
@@ -696,116 +697,67 @@ m^{\mathrm{policy}}_j=0
 System, user, prompt, padding, and non-model fallback tokens are also masked
 out. They provide context to the policy but receive no actor credit.
 
-### 6. Turn-level policy optimization
+### 6. Per-token policy optimization with turn-level credit
 
-**Turn-level ratio.** For an eligible turn $t$, let $\mathcal A_t$ be its
-model-generated action-token set. Current-policy log-probabilities retain
-gradients and old-policy log-probabilities are detached:
+Each valid action token $j$ in turn $t$ receives the turn advantage $A_t$.
+The default five-GPU learner uses the IGPO-style per-token likelihood ratio.
+Current-policy log-probabilities retain gradients and the pre-update learner
+actor supplies detached old-policy log-probabilities.
 
 ```math
-\Delta_t
-=
-\frac{1}{|\mathcal A_t|}
-\sum_{j\in\mathcal A_t}
-\left[
+\boxed{
+\rho_j=
+\exp\!\left[
 \log\pi_\theta(x_j\mid x_{1:j-1})
 -
 \log\pi_{\mathrm{old}}(x_j\mid x_{1:j-1})
 \right].
-```
-
-The importance ratio is:
-
-```math
-\boxed{
-\rho_t=\exp(\Delta_t).
 }
 ```
 
-This is the geometric mean of token likelihood ratios across the turn, not a
-set of independently clipped token-level ratios. The training setup uses
-one strict on-policy update:
-
-```text
-strict_on_policy = true
-ratio_level = turn
-ppo_epochs = 1
-optimizer_mini_steps = 1
-optimizer_steps_per_successful_update = 1
-```
-
-**Information-aware turn clipping.** Search turns use the normalized
-immediate retrieval gain, $\widehat r_t^{IG}$, to set their clipping scale:
+**DAPO Clip-Higher.** Each action token is clipped independently using the
+fixed range $[0.80,1.28]$. All Search and Answer action tokens use the same
+thresholds. The upper side saturates the surrogate for positive advantages,
+and the lower side saturates it for negative advantages.
 
 ```math
-c_t
-=
-1+
-\beta_c
-\left(
-2\sigma\left(\widehat r_t^{IG}\right)-1
-\right),
-\qquad
-\sigma(x)=\frac{1}{1+e^{-x}}.
-```
-
-The fixed values and bounds are:
-
-```math
-\beta_c=0.3,
-\qquad
-\epsilon_{\mathrm{low}}=0.003,
-\qquad
-\epsilon_{\mathrm{high}}=0.004,
-```
-
-```math
-l_t = 1-c_t\epsilon_{\mathrm{low}},
-\qquad u_t = 1+c_t\epsilon_{\mathrm{high}}.
-```
-
-For turn advantage $A_t$, the clipped surrogate is:
-
-```math
-J_t
-=
-\min
-\left[
-\rho_tA_t,
-\mathrm{clip}
-\left(
-\rho_t,l_t,u_t
-\right)A_t
+J_j=\min\!\left[
+\rho_j A_{t(j)},
+\operatorname{clip}(\rho_j,0.80,1.28)A_{t(j)}
 \right].
 ```
 
-The clipping input is the normalized immediate signal
-$A^{\mathrm{local}}$, not the mixed $A^{\mathrm{search}}$. Single-peer and
-missing-score Search turns use neutral zero as the clipping input. Answer
-turns use the neutral scale $c_t=1$.
+The [five-GPU recipe](recipes/rl/train_5x48gb.yaml) uses these settings.
 
-**Reference regularization.** A frozen reference model is kept in evaluation
-mode with no trainable parameters. At each eligible token's preceding causal
-state, AetherSearch computes full-vocabulary forward KL:
-
-```math
-D_{\mathrm{KL}}
-\left(
-\pi_\theta(\cdot\mid s_j)
-\;\middle\|\;
-\pi_{\mathrm{ref}}(\cdot\mid s_j)
-\right)
-=
-\sum_v
-\pi_\theta(v\mid s_j)
-\log
-\frac{\pi_\theta(v\mid s_j)}
-{\pi_{\mathrm{ref}}(v\mid s_j)}.
+```yaml
+policy:
+  strict_on_policy: true
+  ratio_level: token
+  clipping_mode: dapo_clip_higher_token_level
+  clip_epsilon_low: 0.20
+  clip_epsilon_high: 0.28
+  ppo_epochs: 1
+  optimizer_mini_steps: 1
+  optimizer_steps_per_successful_update: 1
 ```
 
-This is not a sampled-token log-ratio proxy. Reference logits are detached;
-the vocabulary sum may be chunked for memory without changing the
-mathematical result. The combined loss is:
+All learner micro-batches accumulate gradients before that single optimizer
+step. At this point the current and old actor have the same weights, so
+$\rho_j$ starts at one up to numerical precision while the current
+log-probability remains differentiable. The update metrics report the ratio
+distribution over valid action tokens and the fractions whose surrogate is
+clipped on either side.
+
+**Reference regularization.** The default five-GPU learner uses veRL's
+sampled-action k3 against a frozen reference at each valid action token.
+With $\Delta_j^{\mathrm{ref}} =
+\log\pi_{\mathrm{ref}}(x_j\mid s_j)-\log\pi_\theta(x_j\mid s_j)$, it computes
+
+```math
+K_j=\exp(\Delta_j^{\mathrm{ref}})-\Delta_j^{\mathrm{ref}}-1.
+```
+
+The reference scores are detached. The combined loss is
 
 ```math
 \boxed{
@@ -851,6 +803,10 @@ The same token → trajectory → prompt balancing is applied to KL. This avoids
 giving longer trajectories more weight solely because they contain more
 eligible action tokens.
 
+The [published four-GPU reference recipe](recipes/rl/train_4x48gb.yaml)
+uses geometric-mean turn ratios, adaptive turn clipping with base widths
+`0.003 / 0.004`, and full-vocabulary forward KL.
+
 ### 7. Compact algorithm
 
 ```text
@@ -882,11 +838,11 @@ Input:
 
 8. Expand turn credit to policy-generated tokens only.
 
-9. Compute the turn-level geometric-mean likelihood ratio.
+9. Compute a separate new/old likelihood ratio for every valid action token.
 
-10. Apply information-aware adaptive clipping.
+10. Apply DAPO Clip-Higher with fixed ratio bounds [0.80, 1.28].
 
-11. Add frozen-reference full-vocabulary KL.
+11. Add frozen-reference k3 KL with coefficient 0.01.
 
 12. Reduce:
        action tokens -> trajectory -> prompt -> global mean.
@@ -1190,6 +1146,8 @@ for literature references are recorded in
    [Paper: arXiv:2605.06200](https://arxiv.org/abs/2605.06200) ·
    [Code](https://github.com/CuSO4-Chen/A-TGPO). Audited code revision:
    [`f3121f772b267e6d4980e2455e1956316c0ff997`](https://github.com/CuSO4-Chen/A-TGPO/commit/f3121f772b267e6d4980e2455e1956316c0ff997).
+5. Qiying Yu et al. **DAPO: An Open-Source LLM Reinforcement Learning System
+   at Scale.** [Paper: arXiv:2503.14476](https://arxiv.org/abs/2503.14476).
 
 ### Citing AetherSearch
 

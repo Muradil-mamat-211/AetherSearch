@@ -40,7 +40,10 @@ from agentic_rl.policy.gate_gradient_calibration import (
 )
 from agentic_rl.policy.reference_kl import actor_to_reference_full_vocab_kl
 from agentic_rl.policy.strict_onpolicy_loss import (
+    CLIPPING_MODE,
+    DAPO_TOKEN_CLIPPING_MODE,
     a2tgpo_adaptive_turn_objective,
+    dapo_token_objective,
     fixed_gate_turn_objective,
 )
 from agentic_rl.policy.turn_ratio import compute_turn_ratios
@@ -2455,6 +2458,13 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
         kl_coefficient = float(microbatch["kl_coefficient"])
         if kl_coefficient != 0.01:
             raise RuntimeError("Strict runtime locks kl_coefficient=0.01")
+        clipping_mode = getattr(self.config, "project_learner_clipping_mode", CLIPPING_MODE)
+        token_clipping = clipping_mode == DAPO_TOKEN_CLIPPING_MODE
+        if token_clipping:
+            epsilon_low = float(self.config.actor.clip_ratio_low)
+            epsilon_high = float(self.config.actor.clip_ratio_high)
+        elif clipping_mode != CLIPPING_MODE:
+            raise RuntimeError(f"Unsupported strict learner clipping mode: {clipping_mode}")
         search_task_mode = str(
             microbatch.get("search_task_mode", "normalized_outcome")
         )
@@ -2507,6 +2517,7 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
         local_kl_sum = torch.zeros((), dtype=torch.float32, device=device)
         ratios: list[float] = []
         clipped: list[float] = []
+        token_ratios: list[Any] = []
         decision_ratios: list[float] = []
         query_ratios: list[float] = []
         decision_clipped: list[float] = []
@@ -2587,25 +2598,78 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
                     raise RuntimeError("Gate token mask escaped the policy mask")
                 row_decision_mask = full_decision_mask[row_mask]
                 row_query_mask = full_query_mask[row_mask]
-            ratio_by_turn = compute_turn_ratios(
-                current,
-                old_logprobs[batch_index][row_mask],
-                torch.ones_like(row_turn_ids, dtype=torch.bool),
-                row_turn_ids,
-                expected_turn_ids=microbatch["expected_turn_ids"][batch_index],
-            )
-            objective = a2tgpo_adaptive_turn_objective(
-                ratio_by_turn,
-                microbatch["advantage_by_turn"][batch_index],
-                microbatch["normalized_ig_by_turn"][batch_index],
-                answer_turn_ids=microbatch["answer_turn_ids"][batch_index],
-            )
-            token_objectives = torch.stack(
-                [
-                    objective.objective_by_turn[int(turn_id)]
-                    for turn_id in row_turn_ids.detach().cpu().tolist()
-                ]
-            )
+            old = old_logprobs[batch_index][row_mask]
+            advantage_by_turn = microbatch["advantage_by_turn"][batch_index]
+            expected_turn_ids = microbatch["expected_turn_ids"][batch_index]
+            action_turn_ids = row_turn_ids.detach().cpu().tolist()
+            if token_clipping:
+                action_turns = set(action_turn_ids)
+                if action_turns != set(expected_turn_ids) or action_turns != set(advantage_by_turn):
+                    raise ValueError("Action tokens and advantages must cover the same turns")
+                token_advantages = current.new_tensor(
+                    [advantage_by_turn[turn_id] for turn_id in action_turn_ids]
+                )
+                token_result = dapo_token_objective(
+                    current,
+                    old,
+                    token_advantages,
+                    epsilon_low=epsilon_low,
+                    epsilon_high=epsilon_high,
+                )
+                token_objectives = token_result.objectives
+                if trajectory_weight:
+                    detached_ratios = token_result.ratios.detach()
+                    token_ratios.append(detached_ratios)
+                    turn_masks = [row_turn_ids == turn_id for turn_id in expected_turn_ids]
+                    turn_statistics = torch.stack(
+                        [
+                            torch.stack(
+                                (
+                                    detached_ratios[mask].mean(),
+                                    token_result.clipped_low[mask].sum(),
+                                    token_result.clipped_high[mask].sum(),
+                                )
+                            )
+                            for mask in turn_masks
+                        ]
+                    ).cpu().tolist()
+                    for turn_id, (mean, clipped_low, clipped_high) in zip(
+                        expected_turn_ids, turn_statistics, strict=True
+                    ):
+                        turn_runtime_metrics.append(
+                            {
+                                "prompt_global_id": str(
+                                    microbatch["prompt_global_ids"][batch_index]
+                                ),
+                                "trajectory_id": str(
+                                    microbatch["trajectory_ids"][batch_index]
+                                ),
+                                "turn_id": int(turn_id),
+                                "ratio_level": "token",
+                                "token_ratio_mean": float(mean),
+                                "token_clipped_low_count": int(clipped_low),
+                                "token_clipped_high_count": int(clipped_high),
+                                "clip_lower": 1.0 - epsilon_low,
+                                "clip_upper": 1.0 + epsilon_high,
+                            }
+                        )
+            else:
+                ratio_by_turn = compute_turn_ratios(
+                    current,
+                    old,
+                    torch.ones_like(row_turn_ids, dtype=torch.bool),
+                    row_turn_ids,
+                    expected_turn_ids=expected_turn_ids,
+                )
+                objective = a2tgpo_adaptive_turn_objective(
+                    ratio_by_turn,
+                    advantage_by_turn,
+                    microbatch["normalized_ig_by_turn"][batch_index],
+                    answer_turn_ids=microbatch["answer_turn_ids"][batch_index],
+                )
+                token_objectives = torch.stack(
+                    [objective.objective_by_turn[turn_id] for turn_id in action_turn_ids]
+                )
             main_trajectory_objective = token_objectives.mean()
             if role_localized_mode:
                 decision_advantages = microbatch["decision_advantage_by_turn"][
@@ -2711,7 +2775,7 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
             local_kl_sum = (
                 local_kl_sum + trajectory_weight * row_kl.mean()
             )
-            if trajectory_weight:
+            if trajectory_weight and not token_clipping:
                 ratios.extend(
                     float(value.detach().cpu().item())
                     for value in objective.ratio_by_turn.values()
@@ -2732,6 +2796,7 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
                                 microbatch["trajectory_ids"][batch_index]
                             ),
                             "turn_id": int(turn_id),
+                            "ratio_level": "turn",
                             "ratio": ratio_value,
                             "clip_scale": float(
                                 objective.clip_scale_by_turn[turn_id]
@@ -2766,7 +2831,7 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
         loss.backward()
         if calibration_channel is None:
             self._backward_calls += 1
-        return {
+        metrics = {
             "task_objective_local_scaled": float(
                 task_objective.detach().cpu().item()
             ),
@@ -2785,6 +2850,7 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
             "total_loss_local_scaled": float(loss.detach().cpu().item()),
             "ratio_mean": float(sum(ratios) / max(1, len(ratios))),
             "clip_fraction": float(sum(clipped) / max(1, len(clipped))),
+            "ratio_level": "token" if token_clipping else "turn",
             "decision_ratio_mean": float(
                 sum(decision_ratios) / max(1, len(decision_ratios))
             ),
@@ -2817,6 +2883,29 @@ class StrictOnPolicyFSDP2Worker(AsyncActorRolloutRefWorker):
             ),
             "turn_runtime_metrics": turn_runtime_metrics,
         }
+        if token_clipping:
+            token_ratio_values = (
+                torch.cat(token_ratios).cpu().numpy()
+                if token_ratios
+                else torch.empty(0).numpy()
+            )
+            token_clipped_low = sum(
+                turn["token_clipped_low_count"] for turn in turn_runtime_metrics
+            )
+            token_clipped_high = sum(
+                turn["token_clipped_high_count"] for turn in turn_runtime_metrics
+            )
+            metrics.update(
+                token_ratio_values=token_ratio_values,
+                ratio_mean=(
+                    float(token_ratio_values.mean(dtype="float64"))
+                    if token_ratio_values.size
+                    else 0.0
+                ),
+                clip_fraction=(token_clipped_low + token_clipped_high)
+                / max(1, token_ratio_values.size),
+            )
+        return metrics
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
     def current_learning_rate(self) -> float:

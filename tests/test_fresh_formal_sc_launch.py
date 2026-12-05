@@ -33,7 +33,7 @@ def test_public_recipe_is_u0_mica_and_full_eval() -> None:
     assert config["selection"]["health_gate_active_for_selection"] is False
     assert config["selection"]["scale_active_for_selection"] is False
     assert config["rollout"]["max_num_seqs"] == 64
-    assert config["rollout"]["gpu_memory_utilization"] == 0.48
+    assert config["rollout"]["gpu_memory_utilization"] == 0.5
     assert config["formal_schedule"]["learner_micro_batch_size"] == 6
     assert config["evaluation"]["expected_manifest_sha256"] == (
         "7e0ce6c65b056788c049811b2c2a7a525e205be2359184a5be5183ce6db86d74"

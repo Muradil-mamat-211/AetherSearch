@@ -21,6 +21,10 @@ paths:
   runtime_root: ${AETHERSEARCH_RUNTIME_ROOT}
 
 policy:
+  ratio_level: token
+  clipping_mode: dapo_clip_higher_token_level
+  clip_epsilon_low: 0.20
+  clip_epsilon_high: 0.28
   full_vocab_reference_kl: false
   kl_estimator: k3
 

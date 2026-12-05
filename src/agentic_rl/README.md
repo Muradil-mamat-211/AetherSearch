@@ -11,7 +11,7 @@ checkpointing, and infrastructure integration.
 | `selection/` | prompt scoring and cumulative mass filtering |
 | `exact_ig/` | canonical-answer retrieval utility scoring |
 | `advantage/` | Search and Answer credit assignment |
-| `policy/` | turn ratios, clipping, KL, and balanced reduction |
+| `policy/` | action-token DAPO Clip-Higher, reference-profile turn clipping, KL, and balanced reduction |
 | `controller/` | prompt sampling and transactional update control |
 | `checkpoint/` | atomic and distributed checkpoint contracts |
 | `retriever/` | retrieval protocol, client, and health checks |

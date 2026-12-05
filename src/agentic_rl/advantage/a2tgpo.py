@@ -1255,7 +1255,7 @@ def _rebuild_answer_only_ragen2_mica_ig_v1(
             for index, credit in trajectory.by_search_index.items()
             if credit.return_advantage is not None
         }
-        # The existing adaptive clip consumes normalized immediate IG. MICA's
+        # The legacy adaptive turn clip consumes normalized immediate IG. MICA's
         # A_loc is the same prompt/depth normalization for supported groups;
         # singleton and missing-IG turns intentionally use neutral zero.
         normalized_ig = {

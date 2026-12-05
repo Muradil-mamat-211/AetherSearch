@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 420" role="img" aria-labelledby="title desc">
   <title id="title">AetherSearch Agentic RL training pipeline</title>
-  <desc id="desc">A two-row pipeline from candidate prompts and grouped rollouts through outcome filtering, retrieval information gain, Search and Answer credit, turn-level optimization, and frozen-reference regularization.</desc>
+  <desc id="desc">A two-row pipeline from candidate prompts and grouped rollouts through outcome filtering, retrieval information gain, Search and Answer credit, token-level DAPO Clip-Higher, and frozen-reference regularization.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 0 L 10 5 L 0 10 Z" fill="#64748B" />
@@ -111,8 +111,8 @@
       <circle cx="338" cy="272" r="14" fill="#6D28D9" />
       <text x="338" y="277" fill="#FFFFFF" font-size="14" font-weight="700" text-anchor="middle">9</text>
       <text x="434" y="303" fill="#0F172A" font-size="19" font-weight="700" text-anchor="middle">
-        <tspan x="434" dy="0">Turn-Level Policy</tspan>
-        <tspan x="434" dy="25">Optimization</tspan>
+        <tspan x="434" dy="0">Token-Level PPO</tspan>
+        <tspan x="434" dy="25">DAPO Clip-Higher</tspan>
       </text>
     </g>
 

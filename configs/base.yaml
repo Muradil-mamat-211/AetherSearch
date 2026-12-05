@@ -132,6 +132,7 @@ policy:
   zero_grad_calls_per_successful_update: 1
   optimizer_steps_per_successful_update: 1
   scheduler_steps_per_successful_update: 1
+  # Adaptive turn clipping for the reference recipe.
   ratio_level: turn
   ratio_hardcoded: false
   clipping_mode: a2tgpo_adaptive_turn_level

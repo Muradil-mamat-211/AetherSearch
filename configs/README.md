@@ -18,6 +18,13 @@ variance and retains the shortest prefix carrying the configured cumulative
 variance mass. Retrieval scoring and Search credit are applied only after that
 filtering step.
 
+The five-GPU entry recipe selects `policy.ratio_level: token` and
+`policy.clipping_mode: dapo_clip_higher_token_level`. Its
+`clip_epsilon_low: 0.20` and `clip_epsilon_high: 0.28` map to veRL's actor
+clip settings. The strict learner applies those bounds per valid action
+token with its turn's advantage. The base and four-GPU reference profiles
+use `a2tgpo_adaptive_turn_level`.
+
 ## Configuration Layers
 
 | Layer | Responsibility |

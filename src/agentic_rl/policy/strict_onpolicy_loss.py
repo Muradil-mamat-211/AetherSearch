@@ -10,6 +10,7 @@ ADAPTIVE_CLIP_EPSILON_LOW = 0.003
 ADAPTIVE_CLIP_EPSILON_HIGH = 0.004
 ANSWER_CLIP_SCALE = 1.0
 CLIPPING_MODE = "a2tgpo_adaptive_turn_level"
+DAPO_TOKEN_CLIPPING_MODE = "dapo_clip_higher_token_level"
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,54 @@ class TurnObjectiveResult:
     lower_bound_by_turn: dict[int, float]
     upper_bound_by_turn: dict[int, float]
     clipped_by_turn: dict[int, bool]
+
+
+@dataclass(frozen=True)
+class TokenObjectiveResult:
+    objectives: Any
+    ratios: Any
+    clipped_low: Any
+    clipped_high: Any
+
+
+def dapo_token_objective(
+    current_logprobs: Any,
+    old_logprobs: Any,
+    token_advantages: Any,
+    *,
+    epsilon_low: float,
+    epsilon_high: float,
+) -> TokenObjectiveResult:
+    """Apply Clip-Higher to each action token with its detached advantage."""
+    import torch
+
+    if current_logprobs.shape != old_logprobs.shape or (
+        current_logprobs.shape != token_advantages.shape
+    ):
+        raise ValueError("Action log-probs and advantages must share a shape")
+    if old_logprobs.requires_grad or not current_logprobs.requires_grad:
+        raise ValueError("Only current action log-probs may retain gradients")
+
+    lower = 1.0 - epsilon_low
+    upper = 1.0 + epsilon_high
+    advantages = token_advantages.detach()
+    log_ratios = current_logprobs - old_logprobs
+    ratios = log_ratios.exp()
+    detached_ratios = ratios.detach()
+    if not bool(
+        (torch.isfinite(log_ratios.detach()) & torch.isfinite(detached_ratios)).all().item()
+    ):
+        raise ValueError("Action token ratios must be finite")
+    objectives = torch.minimum(
+        ratios * advantages,
+        ratios.clamp(min=lower, max=upper) * advantages,
+    )
+    return TokenObjectiveResult(
+        objectives=objectives,
+        ratios=ratios,
+        clipped_low=(advantages < 0) & (detached_ratios < lower),
+        clipped_high=(advantages > 0) & (detached_ratios > upper),
+    )
 
 
 def adaptive_clip_scale(
@@ -62,7 +111,7 @@ def a2tgpo_adaptive_turn_objective(
     epsilon_low: float = ADAPTIVE_CLIP_EPSILON_LOW,
     epsilon_high: float = ADAPTIVE_CLIP_EPSILON_HIGH,
 ) -> TurnObjectiveResult:
-    """Apply the unique adaptive turn-level clipped surrogate.
+    """Apply the reference profile's adaptive turn-level clipped surrogate.
 
     Search turns derive their detached scale from normalized immediate IG.
     Answer/fallback turns use the official neutral scale of one and never

@@ -22,6 +22,7 @@ logging:
     - gate_mode
     - gate_reason
     - health_ratio
+  # Extra fields for the legacy adaptive turn clipping profile.
   adaptive_clipping_fields:
     - normalized_ig
     - clip_scale

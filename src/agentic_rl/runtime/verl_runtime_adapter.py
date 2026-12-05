@@ -5224,22 +5224,22 @@ class VerlAttemptRuntimeAdapter:
         loss = sum(
             float(row["total_loss_local_scaled"]) for row in rows
         ) / 4.0
-        ratios = [
-            float(value["ratio"])
-            for value in self._turn_runtime_metrics.values()
-        ]
-        clipped = [
-            bool(value["clipped_low"] or value["clipped_high"])
-            for value in self._turn_runtime_metrics.values()
-        ]
-        clipped_low = [
-            bool(value["clipped_low"])
-            for value in self._turn_runtime_metrics.values()
-        ]
-        clipped_high = [
-            bool(value["clipped_high"])
-            for value in self._turn_runtime_metrics.values()
-        ]
+        policy = self.config["policy"]
+        ratio_level = policy["ratio_level"]
+        turns = self._turn_runtime_metrics.values()
+        if ratio_level == "token":
+            ratios = (
+                np.concatenate([row["token_ratio_values"] for row in rows])
+                if rows
+                else np.empty(0)
+            )
+            clipped_low = sum(turn["token_clipped_low_count"] for turn in turns)
+            clipped_high = sum(turn["token_clipped_high_count"] for turn in turns)
+        else:
+            ratios = np.asarray([float(turn["ratio"]) for turn in turns])
+            clipped_low = sum(bool(turn["clipped_low"]) for turn in turns)
+            clipped_high = sum(bool(turn["clipped_high"]) for turn in turns)
+        ratio_count = len(ratios)
         groups = self._attempt_context.get("groups", ())
         trajectories = [
             trajectory for group in groups for trajectory in group.trajectories
@@ -5410,28 +5410,24 @@ class VerlAttemptRuntimeAdapter:
                 else None
             ),
             "max_grad_norm": float(self.config["policy"]["max_grad_norm"]),
+            "ratio_level": ratio_level,
+            "clipping_mode": policy["clipping_mode"],
             "ratio_mean": (
                 float(np.mean(ratios, dtype=np.float64))
-                if ratios
+                if ratio_count
                 else 0.0
             ),
             "ratio_p95": (
-                float(np.percentile(ratios, 95)) if ratios else 0.0
+                float(np.percentile(ratios, 95)) if ratio_count else 0.0
             ),
             "ratio_std": (
-                float(np.std(ratios, dtype=np.float64)) if ratios else 0.0
+                float(np.std(ratios, dtype=np.float64)) if ratio_count else 0.0
             ),
-            "ratio_min": min(ratios, default=0.0),
-            "ratio_max": max(ratios, default=0.0),
-            "clip_fraction": (
-                sum(clipped) / len(clipped) if clipped else 0.0
-            ),
-            "clipfrac_low": (
-                sum(clipped_low) / len(clipped_low) if clipped_low else 0.0
-            ),
-            "clipfrac_high": (
-                sum(clipped_high) / len(clipped_high) if clipped_high else 0.0
-            ),
+            "ratio_min": float(ratios.min()) if ratio_count else 0.0,
+            "ratio_max": float(ratios.max()) if ratio_count else 0.0,
+            "clip_fraction": (clipped_low + clipped_high) / max(1, ratio_count),
+            "clipfrac_low": clipped_low / max(1, ratio_count),
+            "clipfrac_high": clipped_high / max(1, ratio_count),
             "candidate_prompt_count": int(decision.candidate_count),
             "selected_prompt_count": int(decision.selected_count),
             "selected_trajectory_count": (
@@ -5652,7 +5648,7 @@ class VerlAttemptRuntimeAdapter:
                             {
                                 key: value
                                 for key, value in row.items()
-                                if key != "turn_runtime_metrics"
+                                if key not in {"turn_runtime_metrics", "token_ratio_values"}
                             }
                             for row in self._microbatch_metrics
                         ],
@@ -6777,7 +6773,7 @@ class VerlAttemptRuntimeAdapter:
             {
                 key: value
                 for key, value in row.items()
-                if key != "turn_runtime_metrics"
+                if key not in {"turn_runtime_metrics", "token_ratio_values"}
             }
             for row in self._microbatch_metrics
         ]
@@ -7022,7 +7018,7 @@ class VerlAttemptRuntimeAdapter:
                 {
                     key: value
                     for key, value in row.items()
-                    if key != "turn_runtime_metrics"
+                    if key not in {"turn_runtime_metrics", "token_ratio_values"}
                 }
                 for row in self._microbatch_metrics
             ],

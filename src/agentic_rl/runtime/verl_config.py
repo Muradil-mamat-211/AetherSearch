@@ -10,6 +10,7 @@ from agentic_rl.config import (
     runtime_owned_section,
     runtime_section,
 )
+from agentic_rl.policy.strict_onpolicy_loss import DAPO_TOKEN_CLIPPING_MODE
 from agentic_rl.topology import TopologyPlan
 
 from .environment import retriever_runtime_options
@@ -127,6 +128,7 @@ def build_verl_config(
     learner = project_config["learner"]
     token_budgets = learner_token_budgets(project_config)
     logprob_backend, kl_estimator = learner_objective_modes(project_config)
+    policy = project_config["policy"]
     schedule = project_config["formal_schedule"]
     exact_ig = project_config["exact_ig"]
     ray_config = runtime_owned_section(project_config, "ray")
@@ -146,6 +148,10 @@ def build_verl_config(
         config.actor_rollout_ref.model.use_fused_kernels = False
         config.actor_rollout_ref.project_learner_logprob_backend = logprob_backend
         config.actor_rollout_ref.project_learner_kl_estimator = kl_estimator
+        config.actor_rollout_ref.project_learner_clipping_mode = policy["clipping_mode"]
+        if policy["clipping_mode"] == DAPO_TOKEN_CLIPPING_MODE:
+            config.actor_rollout_ref.actor.clip_ratio_low = float(policy["clip_epsilon_low"])
+            config.actor_rollout_ref.actor.clip_ratio_high = float(policy["clip_epsilon_high"])
         config.actor_rollout_ref.model.override_config = {
             "attn_implementation": "flash_attention_2",
         }
