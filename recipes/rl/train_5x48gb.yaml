@@ -3,6 +3,7 @@ extends: ../../configs/formal_train_answer_only_ragen2_paper_mica_ig_v1.yaml
 includes:
   - ../../configs/hardware/5x48gb_4rl.yaml
   - ../../configs/runtime/verl_fsdp2_vllm_4x48_reference.yaml
+  - ../../configs/runtime/verl_fsdp2_vllm_5x48_overrides.yaml
 
 project:
   name: AetherSearch
