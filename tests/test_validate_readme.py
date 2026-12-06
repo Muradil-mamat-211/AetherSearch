@@ -39,3 +39,13 @@ def test_anchor_in_fenced_example_is_not_a_navigation_target(tmp_path: Path) -> 
         encoding="utf-8",
     )
     assert VALIDATOR.validate(readme) == ["missing Markdown anchor: #example-workflow"]
+
+
+def test_heading_anchor_preserves_spaces_around_removed_punctuation(tmp_path: Path) -> None:
+    readme = tmp_path / "README.md"
+    readme.write_text(
+        "[Configuration](#reproducibility--configuration)\n\n"
+        "## Reproducibility & Configuration\n",
+        encoding="utf-8",
+    )
+    assert VALIDATOR.validate(readme) == []

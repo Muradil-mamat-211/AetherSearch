@@ -41,7 +41,7 @@ def github_slug(text: str) -> str:
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
     text = html.unescape(text).strip().lower()
     text = "".join(char for char in text if char.isalnum() or char in " -_")
-    return re.sub(r"\s+", "-", text)
+    return text.replace(" ", "-")
 
 
 def split_table_row(line: str) -> list[str]:

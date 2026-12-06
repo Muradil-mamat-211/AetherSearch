@@ -51,7 +51,7 @@
 - [Agentic RL Method](#agentic-rl-method)
 - [Over-Search Improvement](#over-search-improvement)
 - [RL and DPO Alternating Training](#rl-and-dpo-alternating-training)
-- [Reproducibility & Configuration](#reproducibility-configuration)
+- [Reproducibility & Configuration](#reproducibility--configuration)
 - [Repository Layout](#repository-layout)
 - [Release Scope](#release-scope)
 - [Acknowledgements](#acknowledgements)
@@ -242,19 +242,15 @@ The public training path is:
 
 ```math
 \boxed{
-\text{on-policy rollout}
-\rightarrow
-\text{terminal outcome scoring}
-\rightarrow
-\text{high-signal prompt filtering}
-\rightarrow
-\text{selected-only retrieval scoring}
-\rightarrow
-\text{Search and Answer credit}
-\rightarrow
-\text{token-level ratio and clipping}
-\rightarrow
-\text{reference regularization}
+\begin{aligned}
+&\text{on-policy rollout}\\[2pt]
+&\quad\rightarrow \text{terminal outcome scoring}\\[2pt]
+&\quad\rightarrow \text{high-signal prompt filtering}\\[2pt]
+&\quad\rightarrow \text{selected-only retrieval scoring}\\[2pt]
+&\quad\rightarrow \text{Search and Answer credit}\\[2pt]
+&\quad\rightarrow \text{token-level ratio and clipping}\\[2pt]
+&\quad\rightarrow \text{reference regularization}
+\end{aligned}
 }
 ```
 
@@ -358,17 +354,18 @@ reaches $\rho$ of the total:
 
 ```math
 \boxed{
+\begin{aligned}
 K^\star
-=
+&=
 \min
 \left\{
 K:
 \sum_{j=1}^{K}V_{\sigma(j)}^O
 \ge
 \rho\sum_pV_p^O
-\right\},
-\qquad
-\rho=0.9.
+\right\},\\[2pt]
+\rho&=0.9.
+\end{aligned}
 }
 ```
 
@@ -634,12 +631,13 @@ $Z^O_{p,i}=0$. The complete Search-credit rule for policy-eligible actions is:
 
 ```math
 \boxed{
-A^{\mathrm{search}}_{p,i,t}
-=
-\begin{cases}
-\frac12A^{\mathrm{return}}_{p,i,t}
-+
-\frac12A^{\mathrm{local}}_{p,i,t},
+\begin{aligned}
+&A^{\mathrm{search}}_{p,i,t}=\\[2pt]
+&\begin{cases}
+\begin{aligned}
+&\tfrac12A^{\mathrm{return}}_{p,i,t}\\[1pt]
+&{}+\tfrac12A^{\mathrm{local}}_{p,i,t},
+\end{aligned}
 &
 n_{p,t}\ge2,
 \\[8pt]
@@ -649,8 +647,12 @@ n_{p,t}=1,
 \\[6pt]
 0,
 &
-\text{retrieval score unavailable or invalid}.
+\begin{aligned}
+&\text{retrieval score}\\[1pt]
+&\text{unavailable or invalid}.
+\end{aligned}
 \end{cases}
+\end{aligned}
 }
 ```
 
@@ -668,7 +670,7 @@ they do not validate the current v5 scorer or replace controlled ablations.
 
 ### 5. Answer credit and token masking
 
-Let the terminal format indicator be $F_{p,i}\in\{0,1\}$. Format credit is
+Let the terminal format indicator be $`F_{p,i}\in\{0,1\}`$. Format credit is
 centered within the rollout group but is not divided by a standard deviation:
 
 ```math
@@ -683,13 +685,14 @@ Terminal Answer credit is:
 
 ```math
 \boxed{
+\begin{aligned}
 A^{\mathrm{answer}}_{p,i}
-=
+&=
 \lambda_OZ^O_{p,i}
 +
-\lambda_FA^{\mathrm{format}}_{p,i},
-\qquad
-\lambda_O=\lambda_F=1.
+\lambda_FA^{\mathrm{format}}_{p,i},\\[2pt]
+\lambda_O&=\lambda_F=1.
+\end{aligned}
 }
 ```
 
@@ -712,9 +715,10 @@ environment context, not actor actions:
 
 ```math
 \boxed{
-m^{\mathrm{policy}}_j=0
-\quad
-\text{for environment-observation tokens}.
+\begin{aligned}
+&m^{\mathrm{policy}}_j=0\\[2pt]
+&\text{for environment-observation tokens}.
+\end{aligned}
 }
 ```
 
@@ -732,9 +736,10 @@ actor supplies detached old-policy log-probabilities.
 \boxed{
 \rho_j=
 \exp\!\left[
-\log\pi_\theta(x_j\mid x_{1:j-1})
--
-\log\pi_{\mathrm{old}}(x_j\mid x_{1:j-1})
+\begin{aligned}
+&\log\pi_\theta(x_j\mid x_{1:j-1})\\[2pt]
+&\quad-\log\pi_{\mathrm{old}}(x_j\mid x_{1:j-1})
+\end{aligned}
 \right].
 }
 ```
@@ -747,7 +752,7 @@ and the lower side saturates it for negative advantages.
 ```math
 J_j=\min\!\left[
 \rho_j A_{t(j)},
-\operatorname{clip}(\rho_j,0.80,1.28)A_{t(j)}
+\mathrm{clip}(\rho_j,0.80,1.28)A_{t(j)}
 \right].
 ```
 
@@ -774,8 +779,17 @@ clipped on either side.
 
 **Reference regularization.** The default five-GPU learner uses veRL's
 sampled-action k3 against a frozen reference at each valid action token.
-With $\Delta_j^{\mathrm{ref}} =
-\log\pi_{\mathrm{ref}}(x_j\mid s_j)-\log\pi_\theta(x_j\mid s_j)$, it computes
+With
+
+```math
+\begin{aligned}
+\Delta_j^{\mathrm{ref}}
+&= \log\pi_{\mathrm{ref}}(x_j\mid s_j)\\[2pt]
+&\quad - \log\pi_\theta(x_j\mid s_j),
+\end{aligned}
+```
+
+it computes
 
 ```math
 K_j=\exp(\Delta_j^{\mathrm{ref}})-\Delta_j^{\mathrm{ref}}-1.
@@ -922,9 +936,9 @@ judge labels, integration contract, derivations, and evaluation requirements.
 ### Query-only knowledge probe
 
 For each eligible Search query $q_{i,t}$, an isolated branch uses the same
-frozen rollout policy to generate a closed-book answer $a^{prior}_{i,t}$.
+frozen rollout policy to generate a closed-book answer $`a^{prior}_{i,t}`$.
 It receives the query and a fixed instruction, without the retrieved
-observation $I_{i,t}$ or trajectory history. The real rollout retains its
+observation $`I_{i,t}`$ or trajectory history. The real rollout retains its
 existing `<think>`, `<search>`, and `<information>` protocol.
 
 An external judge then evaluates $(q_{i,t},I_{i,t},a^{prior}_{i,t})$:
@@ -951,14 +965,16 @@ Z^O_i,&n_{peer}=1.
 ```
 
 For an accepted judgment let
-$o^{over}_{i,t}=m^J_{i,t}\mathbf1[z_{i,t}=\mathrm{OVER}]$, where $m^J$ masks
+$`o^{over}_{i,t}=m^J_{i,t}\mathbf1[z_{i,t}=\mathrm{OVER}]`$, where $m^J$ masks
 uncertain or failed judgments. For existing policy- and IG-eligible Searches:
 
 ```math
 \boxed{
+\begin{aligned}
 A^{search,new}_{i,t}
-=A^{base}_{i,t}-\beta_{over}o^{over}_{i,t},
-\qquad \beta_{over}\ge0.
+&=A^{base}_{i,t}-\beta_{over}o^{over}_{i,t},\\[2pt]
+\beta_{over}&\ge0.
+\end{aligned}
 }
 ```
 
@@ -988,7 +1004,7 @@ same $Z^O$. Identical labels still produce identical corrections.
 
 **All-negative terminal peers:** a Search can receive a penalty despite
 being above a negative peer mean. An `OVER` label makes positive base credit
-negative exactly when $\beta_{over}>A^{base}$. A negative IG alone does not
+negative exactly when $`\beta_{over}\gt A^{base}`$. A negative IG alone does not
 imply `OVER`, so the proposal does not automatically reverse every
 negative-IG/positive-advantage case.
 
