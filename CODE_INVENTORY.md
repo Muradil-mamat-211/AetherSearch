@@ -4,14 +4,14 @@ This inventory covers every non-ignored file in the AetherSearch GitHub
 release. Model weights, optimizer checkpoints, eval result bundles, report
 archives, and runtime snapshots are not included.
 
-Generated UTC: `2026-12-06T07:45:38Z`
+Generated UTC: `2026-12-06T07:56:27Z`
 
 ## Summary
 
 - `assets`: `12` files, `850212` bytes
 - `configs`: `26` files, `47407` bytes
 - `docs`: `8` files, `165973` bytes
-- `documentation`: `4` files, `59632` bytes
+- `documentation`: `4` files, `60657` bytes
 - `dpo`: `13` files, `162412` bytes
 - `environment`: `6` files, `15243` bytes
 - `recipes`: `3` files, `8932` bytes
@@ -91,7 +91,7 @@ Generated UTC: `2026-12-06T07:45:38Z`
 | path | bytes | sha256 |
 |---|---:|---|
 | `EXTERNAL_ASSETS.md` | 8134 | `5f2fd74524244100deb09fb2b706d2b72130631671c1e6d827a26aa4103cffb4` |
-| `README.md` | 41461 | `b747c0dd52910306fc40a1d7182842f32e98f6e5931c0663789759fd6d92bb16` |
+| `README.md` | 42486 | `b201fd74ddf1005374c73cef295106343808f06dd41abe82fabb6f560783a593` |
 | `THIRD_PARTY_NOTICES.md` | 6098 | `f5eb49726de47e3ad7b3897840482d5aee7c854fc1921465e77cf8ff03dae682` |
 | `TRAINING_REPRODUCTION.md` | 3939 | `697ea725f9634ccbf50405a536ecabeff256d5c7933850331d96803d4af53f97` |
 

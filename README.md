@@ -137,7 +137,7 @@ bash scripts/train_rl.sh --dry-run
 
 The default [5×48 GiB recipe](recipes/rl/train_5x48gb.yaml) uses portable
 topology and resource checks. The [4×48 GiB reference recipe](recipes/rl/train_4x48gb.yaml)
-remains available for reproducing the published reference configuration.
+provides the reference policy settings and GPU layout.
 
 ### Train
 
@@ -149,10 +149,32 @@ bash scripts/train_rl.sh
 
 The recipe assigns physical GPU 0 to retrieval and asynchronous training-time
 evaluation, and physical GPUs 1–4 to the four-rank FSDP2 learner and four
-single-GPU vLLM replicas. Training rollouts use `top_p=1.0`. Every 20-update
-evaluation uses all 1,400 questions from
-`muradil211/AetherSearch_Eval_1400`. See `recipes/rl/README.md` for the configuration boundary.
-The resolved configuration is materialized inside each new run directory.
+single-GPU vLLM replicas. Training rollouts use `top_p=1.0` and
+`gpu_memory_utilization=0.5`. The actor update, old-policy forward, and
+reference forward each use a dynamic budget of 32,768 input tokens per
+learner GPU. Every 20-update evaluation uses all 1,400 questions from
+`muradil211/AetherSearch_Eval_1400`. Each run directory contains its resolved
+configuration. [RL recipe documentation](recipes/rl/README.md)
+
+### Shared retrieval
+
+SFT teacher generation, DPO preference generation, RL rollout, and evaluation
+share the Wiki-18 retriever. Each query recalls 20 candidates from
+Pyserini/Lucene BM25 and 20 from E5-base-v2/FAISS FlatIP. Each branch
+contributes `1 / (60 + rank)` for each document it returns, with ranks
+starting at one. The service merges by document ID and returns the top three.
+
+The shared GPU profile uses FP16 for the E5 model and for vector storage in
+`GpuIndexFlatIP`. The `/health` endpoint exposes both settings.
+`configs/retriever_external.yaml` defines the retrieval policy. The
+`runtime.retriever` profile supplies batching and GPU loading settings.
+[Retriever configuration and health checks](runtime_assets/retriever/README.md)
+
+For SFT or DPO data generation, start the same retriever independently.
+
+```bash
+bash scripts/launch_retriever.sh --retriever-only recipes/rl/train_5x48gb.yaml
+```
 
 ## Training Pipeline
 
