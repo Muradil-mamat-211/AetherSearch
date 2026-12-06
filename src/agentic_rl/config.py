@@ -327,6 +327,15 @@ def _load_config_tree(config_path: Path, stack: tuple[Path, ...] = ()) -> dict[s
 def load_config(path: str | Path = DEFAULT_CONFIG) -> dict[str, Any]:
     config_path = Path(path).resolve()
     config = _expand_environment(_load_config_tree(config_path))
+    # Discard retired Answer-credit fields from older resolved configurations.
+    advantage = config.get("advantage")
+    if isinstance(advantage, dict):
+        advantage.pop("lambda_format", None)
+        if advantage.get("answer_formula_terms") == [
+            "normalized_outcome",
+            "centered_format_indicator",
+        ]:
+            advantage["answer_formula_terms"] = ["normalized_outcome"]
     _materialize_runtime_compatibility(config)
     materialize_topology(config)
     validate_config(config)
@@ -736,11 +745,6 @@ def validate_algorithm_contract(config: Mapping[str, Any]) -> None:
         1.0,
         "advantage.lambda_outcome",
     )
-    _require_equal(
-        advantage["lambda_format"],
-        1.0,
-        "advantage.lambda_format",
-    )
     if search_task_mode == role_localized_mode:
         expected_search_formula = (
             "J_main + lambda_d*J_decision + lambda_q*J_query"
@@ -1098,7 +1102,7 @@ def validate_algorithm_contract(config: Mapping[str, Any]) -> None:
     )
     _require_equal(
         advantage["answer_formula_terms"],
-        ["normalized_outcome", "centered_format_indicator"],
+        ["normalized_outcome"],
         "advantage.answer_formula_terms",
     )
 
@@ -1107,7 +1111,6 @@ def validate_algorithm_contract(config: Mapping[str, Any]) -> None:
         "search_task_mode",
         "gamma",
         "lambda_outcome",
-        "lambda_format",
         "probe_epsilon",
         "search_advantage_formula",
         "outcome_fallback_to_search",

@@ -36,7 +36,6 @@ rollout:
 # Answer coefficients remain explicit. Search has no external coefficient.
 advantage:
   lambda_outcome: 1.0
-  lambda_format: 1.0
 
 candidate_pool:
   initial_prompts: 64

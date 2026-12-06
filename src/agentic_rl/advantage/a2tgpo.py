@@ -14,8 +14,6 @@ from agentic_rl.advantage.stop_continue import (
     stop_continue_reward_from_mapping,
 )
 
-
-from agentic_rl.outcome.format_indicator import centered_format_advantage
 from agentic_rl.advantage.role_localized_gate import (
     build_role_localized_trajectory_credits,
 )
@@ -50,7 +48,6 @@ class TrajectoryCreditInput:
     policy_credit_eligible: Mapping[int, bool]
     outcome: float
     outcome_reward_eligible: bool
-    format_indicator: int
     answer_policy_credit_eligible: bool
     trajectory_system_valid: bool = True
 
@@ -74,8 +71,6 @@ class TrajectoryCreditInput:
             raise ValueError(
                 "Immediate IG must exist exactly for IG-reward-eligible Search turns"
             )
-        if self.format_indicator not in {0, 1}:
-            raise ValueError("format_indicator must be binary")
         if not self.trajectory_system_valid:
             if eligible or self.outcome_reward_eligible:
                 raise ValueError(
@@ -111,7 +106,6 @@ def trajectory_credit_input_from_record(record: Any) -> TrajectoryCreditInput:
         policy_credit_eligible=policy_eligibility,
         outcome=float(record.task_outcome),
         outcome_reward_eligible=bool(record.outcome_reward_eligible),
-        format_indicator=int(record.answer_format_indicator),
         answer_policy_credit_eligible=(
             record.terminal_policy_credit_turn_index is not None
         ),
@@ -126,7 +120,6 @@ class TrajectoryAdvantage:
     accumulated_ig_count: dict[int, int]
     future_ig_rescaled: dict[int, float]
     normalized_outcome: float
-    centered_format_indicator: float
     search_advantage: dict[int, float]
     answer_advantage: float | None
     search_policy_credit_eligible: dict[int, bool]
@@ -169,7 +162,6 @@ class A2TGPOPromptResult:
     ig_std_by_search_index: dict[int, float]
     outcome_mean: float
     outcome_std: float
-    format_mean: float
 
 
 def _population_stats(values: Sequence[float]) -> tuple[float, float]:
@@ -190,15 +182,13 @@ def compute_prompt_advantages(
     gamma: float = 1.0,
     lambda_ig: float | None = SEARCH_IG_COEFFICIENT,
     lambda_outcome: float = 1.0,
-    lambda_format: float = 1.0,
     normalization_epsilon: float = 1.0e-6,
     zero_variance_tolerance: float = 1.0e-12,
     accumulate_future_ig: bool = True,
 ) -> A2TGPOPromptResult:
     """Compute same-prompt A-squared-TGPO advantages.
 
-    Malformed diagnostics are not inputs. They therefore cannot create a third
-    advantage term or implicitly zero otherwise eligible policy credit.
+    Eligible terminal model turns receive the prompt-normalized task outcome.
     """
     if not trajectories:
         raise ValueError("A prompt group cannot be empty")
@@ -259,12 +249,6 @@ def compute_prompt_advantages(
         )
         for trajectory in trajectories
     ]
-    format_indicators = [trajectory.format_indicator for trajectory in trajectories]
-    format_values = centered_format_advantage(format_indicators)
-    format_mean = float(
-        np.mean(np.asarray(format_indicators, dtype=np.float64))
-    )
-
     results: list[TrajectoryAdvantage] = []
     for trajectory_index, trajectory in enumerate(trajectories):
         future_sum: dict[int, float] = {}
@@ -307,7 +291,6 @@ def compute_prompt_advantages(
 
         answer_advantage = (
             lambda_outcome * normalized_outcome[trajectory_index]
-            + lambda_format * float(format_values[trajectory_index])
             if trajectory.answer_policy_credit_eligible
             else None
         )
@@ -318,7 +301,6 @@ def compute_prompt_advantages(
                 accumulated_ig_count=future_count,
                 future_ig_rescaled=future_rescaled,
                 normalized_outcome=normalized_outcome[trajectory_index],
-                centered_format_indicator=float(format_values[trajectory_index]),
                 search_advantage=search_advantage,
                 answer_advantage=answer_advantage,
                 search_policy_credit_eligible={
@@ -343,7 +325,6 @@ def compute_prompt_advantages(
         ig_std_by_search_index=ig_stds,
         outcome_mean=outcome_mean,
         outcome_std=outcome_std,
-        format_mean=format_mean,
     )
 
 

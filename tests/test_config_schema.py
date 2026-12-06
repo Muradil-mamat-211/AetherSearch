@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+import yaml
 
 from agentic_rl.config import ConfigError, load_config, validate_config
 from agentic_rl.workers.resource_plan import build_resource_plan
@@ -78,10 +79,7 @@ def test_resolved_config_locks_requested_topology_and_algorithm() -> None:
         "stop": ["</answer>"],
         "exact_match_only": True,
     }
-    assert config["advantage"]["answer_formula_terms"] == [
-        "normalized_outcome",
-        "centered_format_indicator",
-    ]
+    assert config["advantage"]["answer_formula_terms"] == ["normalized_outcome"]
     assert config["advantage"]["sc"] == {
         "enabled": False,
         "shadow_only": True,
@@ -189,3 +187,16 @@ def test_all_external_assets_are_absolute_references() -> None:
     ):
         assert Path(config["paths"][key]).is_absolute()
         assert Path(config["paths"][key]).exists()
+
+
+def test_load_config_drops_retired_answer_credit_fields(tmp_path: Path) -> None:
+    legacy = load_config(TEST_CONFIG)
+    legacy["advantage"]["lambda_format"] = 1.0
+    legacy["advantage"]["answer_formula_terms"].append("centered_format_indicator")
+    path = tmp_path / "resolved_config.yaml"
+    path.write_text(yaml.safe_dump(legacy), encoding="utf-8")
+
+    config = load_config(path)
+
+    assert config["advantage"]["answer_formula_terms"] == ["normalized_outcome"]
+    assert "lambda_format" not in config["advantage"]

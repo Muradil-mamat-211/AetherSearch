@@ -24,7 +24,6 @@ def _credit(
     policy_eligible=None,
     outcome=0.0,
     outcome_eligible=True,
-    format_indicator=1,
     answer_credit=True,
     system_valid=True,
 ):
@@ -40,26 +39,25 @@ def _credit(
         policy_credit_eligible=policy_eligible,
         outcome=outcome,
         outcome_reward_eligible=outcome_eligible,
-        format_indicator=format_indicator,
         answer_policy_credit_eligible=answer_credit,
         trajectory_system_valid=system_valid,
     )
 
 
-def test_search_advantage_has_only_future_ig_and_outcome_terms() -> None:
+def test_search_and_answer_advantages_use_their_respective_outcome_terms() -> None:
     result = compute_prompt_advantages(
         [
-            _credit({0: 1.0, 1: 3.0}, outcome=1.0, format_indicator=1),
-            _credit({0: -1.0, 1: 1.0}, outcome=0.0, format_indicator=0),
+            _credit({0: 1.0, 1: 3.0}, outcome=1.0),
+            _credit({0: -1.0, 1: 1.0}, outcome=0.0),
         ]
     )
     first = result.trajectories[0]
     expected_search = 0.3 * (
         first.normalized_ig[0] + first.normalized_ig[1]
     ) / math.sqrt(2.0) + first.normalized_outcome
-    expected_answer = first.normalized_outcome + 0.5
     assert math.isclose(first.search_advantage[0], expected_search)
-    assert math.isclose(first.answer_advantage, expected_answer)
+    for trajectory in result.trajectories:
+        assert trajectory.answer_advantage == trajectory.normalized_outcome
     source = inspect.getsource(compute_prompt_advantages).lower()
     assert ("lambda_" + "mal") not in source
     assert "parser_status" not in source
@@ -98,16 +96,15 @@ def test_malformed_final_answer_does_not_remove_valid_search_ig() -> None:
                 {0: 1.0},
                 outcome=0.0,
                 outcome_eligible=False,
-                format_indicator=0,
             ),
-            _credit({0: -1.0}, outcome=1.0, format_indicator=1),
+            _credit({0: -1.0}, outcome=1.0),
         ]
     )
     first = result.trajectories[0]
     assert math.isclose(first.normalized_ig[0], 1.0, abs_tol=1.0e-6)
     assert first.normalized_outcome == 0.0
     assert math.isclose(first.search_advantage[0], 0.3, abs_tol=1.0e-6)
-    assert first.answer_advantage == -0.5
+    assert first.answer_advantage == 0.0
 
 
 def test_invalid_second_search_has_no_fake_ig_but_keeps_normal_outcome_anchor() -> None:
@@ -140,7 +137,6 @@ def test_system_failure_is_not_wrong_outcome_or_variance_input() -> None:
         policy_eligible={0: False, 1: False},
         outcome=0.0,
         outcome_eligible=False,
-        format_indicator=0,
         answer_credit=False,
         system_valid=False,
     )
@@ -219,13 +215,11 @@ def test_no_model_terminal_span_emits_no_answer_advantage_or_reassignment() -> N
             _credit(
                 {0: 1.0},
                 outcome=1.0,
-                format_indicator=0,
                 answer_credit=False,
             ),
             _credit(
                 {0: -1.0},
                 outcome=0.0,
-                format_indicator=1,
                 answer_credit=True,
             ),
         ]
@@ -242,22 +236,18 @@ def test_no_model_terminal_span_emits_no_answer_advantage_or_reassignment() -> N
         mapped[0],
         0.3 * result.future_ig_rescaled[0] + result.normalized_outcome,
     )
-    assert mapped[0] != (
-        result.search_advantage[0] + result.centered_format_indicator
-    )
 
 
-def test_real_model_generated_malformed_fallback_receives_answer_advantage() -> None:
+def test_real_model_generated_malformed_fallback_has_zero_answer_advantage() -> None:
     result = compute_prompt_advantages(
         [
             _credit(
                 {0: 1.0},
                 outcome=0.0,
                 outcome_eligible=False,
-                format_indicator=0,
                 answer_credit=True,
             ),
-            _credit({0: -1.0}, outcome=1.0, format_indicator=1),
+            _credit({0: -1.0}, outcome=1.0),
         ]
     ).trajectories[0]
     record = _record_with_fallback(
@@ -265,10 +255,9 @@ def test_real_model_generated_malformed_fallback_receives_answer_advantage() -> 
         fallback_policy_credit=True,
     )
     mapped = turn_advantages_from_record(record, result)
-    assert result.answer_advantage is not None
     assert set(mapped) == {0, 1}
     assert mapped[0] == result.search_advantage[0]
-    assert mapped[1] == result.answer_advantage
+    assert mapped[1] == result.answer_advantage == 0.0
 
 
 def test_environment_fallback_never_receives_answer_advantage() -> None:
@@ -277,10 +266,9 @@ def test_environment_fallback_never_receives_answer_advantage() -> None:
             _credit(
                 {0: 1.0},
                 outcome=0.0,
-                format_indicator=0,
                 answer_credit=False,
             ),
-            _credit({0: -1.0}, outcome=1.0, format_indicator=1),
+            _credit({0: -1.0}, outcome=1.0),
         ]
     ).trajectories[0]
     record = _record_with_fallback(

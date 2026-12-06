@@ -138,9 +138,8 @@ def _fixture(
         accumulated_ig_count={},
         future_ig_rescaled={},
         normalized_outcome=z_outcome,
-        centered_format_indicator=0.25,
         search_advantage={index: value for index, value in enumerate(values)},
-        answer_advantage=z_outcome + 0.25,
+        answer_advantage=z_outcome,
         search_policy_credit_eligible={index: True for index in range(count)},
         answer_policy_credit_eligible=True,
     )
@@ -150,7 +149,6 @@ def _fixture(
         ig_std_by_search_index={},
         outcome_mean=0.0,
         outcome_std=1.0,
-        format_mean=0.0,
     )
     return record, result
 
@@ -326,7 +324,6 @@ def _budget_exhausted_fixture() -> tuple[TrajectoryRecord, A2TGPOPromptResult]:
     advantage = TrajectoryAdvantage(
         normalized_ig={0: 1.0},
         normalized_outcome=4.0,
-        centered_format_indicator=0.0,
         future_ig_sum={},
         accumulated_ig_count={},
         future_ig_rescaled={},
@@ -341,7 +338,6 @@ def _budget_exhausted_fixture() -> tuple[TrajectoryRecord, A2TGPOPromptResult]:
         ig_std_by_search_index={},
         outcome_mean=0.0,
         outcome_std=1.0,
-        format_mean=0.0,
     )
 
 

@@ -158,7 +158,6 @@ class TurnMetrics:
     accumulated_ig_count: int
     future_ig_rescaled: float | None
     normalized_outcome: float
-    centered_format_indicator: float | None
     final_advantage: float
     ratio: float | None
     clip_scale: float | None

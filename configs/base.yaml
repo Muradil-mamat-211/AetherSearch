@@ -88,7 +88,6 @@ advantage:
   search_task_mode: sufficiency_novelty_cumulative_ig_probe_routed_outcome
   gamma: 1.0
   lambda_outcome: 1.0
-  lambda_format: 1.0
   probe_epsilon: 1.0e-6
   search_advantage_formula: "-1.0 if S_before else -1.0 if N else D_ig_eff + O_route"
   outcome_fallback_to_search: false
@@ -105,7 +104,6 @@ advantage:
     - probe_routed_normalized_outcome
   answer_formula_terms:
     - normalized_outcome
-    - centered_format_indicator
   rescale_count_mode: effective_valid_ig_until_first_s_after
   sufficiency_probe:
     enabled: true

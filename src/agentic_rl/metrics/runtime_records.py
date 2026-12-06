@@ -757,11 +757,6 @@ def build_trajectory_and_turn_records(
                             )
                             else None
                         ),
-                        "A_format": (
-                            float(advantage.centered_format_indicator)
-                            if advantage is not None and is_terminal
-                            else None
-                        ),
                         "ratio_level": runtime.get("ratio_level"),
                         "turn_ratio": runtime.get("ratio"),
                         "token_ratio_mean": runtime.get("token_ratio_mean"),

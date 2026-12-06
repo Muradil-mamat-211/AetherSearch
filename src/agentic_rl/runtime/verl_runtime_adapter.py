@@ -2219,7 +2219,6 @@ class VerlAttemptRuntimeAdapter:
         """Assert the exact production formula at the learner payload boundary."""
 
         lambda_outcome = float(self.config["advantage"]["lambda_outcome"])
-        lambda_format = float(self.config["advantage"]["lambda_format"])
         local_ig_values: list[float] = []
         local_ig_hat_values: list[float] = []
         a_search_values: list[float] = []
@@ -2345,10 +2344,8 @@ class VerlAttemptRuntimeAdapter:
                     a_search_values.append(actual)
 
                 if advantage.answer_advantage is not None:
-                    expected_answer = (
-                        lambda_outcome * float(advantage.normalized_outcome)
-                        + lambda_format
-                        * float(advantage.centered_format_indicator)
+                    expected_answer = lambda_outcome * float(
+                        advantage.normalized_outcome
                     )
                     if not math.isclose(
                         float(advantage.answer_advantage),
@@ -2356,7 +2353,9 @@ class VerlAttemptRuntimeAdapter:
                         rel_tol=0.0,
                         abs_tol=1.0e-12,
                     ):
-                        raise RuntimeError("A_answer != z_O + A_format")
+                        raise RuntimeError(
+                            "Answer advantage differs from normalized task outcome"
+                        )
                     answer_formula_assertion_count += 1
                     a_answer_values.append(float(advantage.answer_advantage))
 
@@ -2444,7 +2443,6 @@ class VerlAttemptRuntimeAdapter:
         if not math.isclose(probe_epsilon, 1.0e-6, rel_tol=0.0, abs_tol=0.0):
             raise RuntimeError("Probe-routed Outcome epsilon drifted")
         lambda_outcome = float(self.config["advantage"]["lambda_outcome"])
-        lambda_format = float(self.config["advantage"]["lambda_format"])
         state_count = 0
         s_before_count = 0
         s_after_count = 0
@@ -2732,10 +2730,8 @@ class VerlAttemptRuntimeAdapter:
                         raise RuntimeError("Expected A_search did not reach learner")
                     a_search_values.append(actual)
                 if advantage.answer_advantage is not None:
-                    expected_answer = (
-                        lambda_outcome * float(advantage.normalized_outcome)
-                        + lambda_format
-                        * float(advantage.centered_format_indicator)
+                    expected_answer = lambda_outcome * float(
+                        advantage.normalized_outcome
                     )
                     if not math.isclose(
                         float(advantage.answer_advantage),
@@ -2743,7 +2739,9 @@ class VerlAttemptRuntimeAdapter:
                         rel_tol=0.0,
                         abs_tol=1.0e-12,
                     ):
-                        raise RuntimeError("A_answer != z_O + A_format")
+                        raise RuntimeError(
+                            "Answer advantage differs from normalized task outcome"
+                        )
                     answer_count += 1
 
         def summary(prefix: str, values: Sequence[float]) -> dict[str, float | int]:
@@ -3210,8 +3208,6 @@ class VerlAttemptRuntimeAdapter:
                     expected_answer = (
                         float(advantage_config["lambda_outcome"])
                         * float(advantage.normalized_outcome)
-                        + float(advantage_config["lambda_format"])
-                        * float(advantage.centered_format_indicator)
                     )
                     if not math.isclose(
                         float(advantage.answer_advantage),
@@ -3219,7 +3215,9 @@ class VerlAttemptRuntimeAdapter:
                         rel_tol=0.0,
                         abs_tol=1.0e-12,
                     ):
-                        raise RuntimeError("A_answer != z_O + A_format")
+                        raise RuntimeError(
+                            "Answer advantage differs from normalized task outcome"
+                        )
                     answer_formula_count += 1
 
         if any(
@@ -3418,8 +3416,6 @@ class VerlAttemptRuntimeAdapter:
                 expected_answer = (
                     float(self.config["advantage"]["lambda_outcome"])
                     * float(advantage.normalized_outcome)
-                    + float(self.config["advantage"]["lambda_format"])
-                    * float(advantage.centered_format_indicator)
                 )
                 if advantage.answer_policy_credit_eligible:
                     if advantage.answer_advantage is None:
@@ -3641,7 +3637,6 @@ class VerlAttemptRuntimeAdapter:
         lambda_ig = float(self.config["advantage"]["lambda_ig"])
         lambda_task = float(self.config["advantage"]["lambda_task"])
         lambda_outcome = float(self.config["advantage"]["lambda_outcome"])
-        lambda_format = float(self.config["advantage"]["lambda_format"])
         a_ig_values: list[float] = []
         a_sc_values: list[float] = []
         a_task_values: list[float] = []
@@ -3727,10 +3722,8 @@ class VerlAttemptRuntimeAdapter:
                     a_task_values.append(a_task)
                     a_search_values.append(a_search)
                 if advantage.answer_advantage is not None:
-                    expected_answer = (
-                        lambda_outcome * float(advantage.normalized_outcome)
-                        + lambda_format
-                        * float(advantage.centered_format_indicator)
+                    expected_answer = lambda_outcome * float(
+                        advantage.normalized_outcome
                     )
                     if not math.isclose(
                         float(advantage.answer_advantage),
@@ -3740,7 +3733,7 @@ class VerlAttemptRuntimeAdapter:
                     ):
                         raise RuntimeError(
                             f"{item.record.trajectory_id}: "
-                            "A_answer != z_O + A_format"
+                            "Answer advantage differs from normalized task outcome"
                         )
                     answer_formula_assertion_count += 1
                     a_answer_values.append(float(advantage.answer_advantage))
@@ -6058,8 +6051,8 @@ class VerlAttemptRuntimeAdapter:
                 advantage = item.advantage
                 if advantage.answer_policy_credit_eligible:
                     expected_answer = (
-                        advantage.normalized_outcome
-                        + advantage.centered_format_indicator
+                        float(self.config["advantage"]["lambda_outcome"])
+                        * float(advantage.normalized_outcome)
                     )
                     if not math.isclose(
                         float(advantage.answer_advantage),

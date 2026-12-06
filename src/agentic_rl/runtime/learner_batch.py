@@ -88,7 +88,6 @@ def prepare_selected_trajectories(
             gamma=float(config.get("gamma", 1.0)),
             lambda_ig=legacy_lambda_ig,
             lambda_outcome=float(config.get("lambda_outcome", 1.0)),
-            lambda_format=float(config.get("lambda_format", 1.0)),
             normalization_epsilon=float(
                 config.get("normalization_epsilon", 1.0e-6)
             ),

@@ -249,19 +249,19 @@ def _credit_from_record(record):
         policy_credit_eligible={0: True},
         outcome=record.task_outcome,
         outcome_reward_eligible=True,
-        format_indicator=record.answer_format_indicator,
         answer_policy_credit_eligible=True,
     )
 
 
-def test_case_12_answer_advantage_is_bitwise_unchanged() -> None:
+def test_case_12_answer_advantage_is_the_normalized_outcome() -> None:
     records = [_record("t0", -1.0, 0.0, 0), _record("t1", 1.0, 1.0, 1)]
     old = compute_prompt_advantages(
         [_credit_from_record(record) for record in records],
         accumulate_future_ig=False,
         lambda_ig=None,
     )
-    expected = tuple(value.answer_advantage for value in old.trajectories)
+    expected = tuple(value.normalized_outcome for value in old.trajectories)
+    assert tuple(value.answer_advantage for value in old.trajectories) == expected
     rebuilt, _ = rebuild_search_advantages(
         records,
         old,

@@ -40,7 +40,6 @@ def _credit(first: float, second: float, outcome: float) -> TrajectoryCreditInpu
         policy_credit_eligible={0: True, 1: True},
         outcome=outcome,
         outcome_reward_eligible=True,
-        format_indicator=1,
         answer_policy_credit_eligible=True,
     )
 

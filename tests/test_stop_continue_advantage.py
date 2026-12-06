@@ -183,7 +183,7 @@ def test_advantage_clips_at_sqrt_group_size_minus_one() -> None:
     assert negative_value.advantage_sc == pytest.approx(-math.sqrt(15))
 
 
-def _credit(immediate_ig: float, outcome: float, format_indicator: int):
+def _credit(immediate_ig: float, outcome: float):
     return TrajectoryCreditInput(
         immediate_ig={0: immediate_ig},
         search_turn_indices=(0,),
@@ -191,12 +191,11 @@ def _credit(immediate_ig: float, outcome: float, format_indicator: int):
         policy_credit_eligible={0: True},
         outcome=outcome,
         outcome_reward_eligible=True,
-        format_indicator=format_indicator,
         answer_policy_credit_eligible=True,
     )
 
 
-def _direct_answer_credit(outcome: float, format_indicator: int):
+def _direct_answer_credit(outcome: float):
     return TrajectoryCreditInput(
         immediate_ig={},
         search_turn_indices=(),
@@ -204,7 +203,6 @@ def _direct_answer_credit(outcome: float, format_indicator: int):
         policy_credit_eligible={},
         outcome=outcome,
         outcome_reward_eligible=True,
-        format_indicator=format_indicator,
         answer_policy_credit_eligible=True,
     )
 
@@ -218,7 +216,7 @@ def _probe_mapping(reward: StopContinueRewardTriple) -> dict[str, object]:
 
 def test_feature_flag_and_answer_advantage_regression() -> None:
     base = compute_prompt_advantages(
-        [_credit(1.0, 1.0, 1), _credit(-1.0, 0.0, 0)]
+        [_credit(1.0, 1.0), _credit(-1.0, 0.0)]
     )
     records = [
         SimpleNamespace(
@@ -275,7 +273,7 @@ def test_feature_flag_and_answer_advantage_regression() -> None:
 
 def test_mixed_group_direct_answer_needs_no_stop_probe_and_keeps_answer_credit() -> None:
     base = compute_prompt_advantages(
-        [_credit(1.0, 0.0, 1), _direct_answer_credit(1.0, 1)]
+        [_credit(1.0, 0.0), _direct_answer_credit(1.0)]
     )
     records = [
         SimpleNamespace(
@@ -315,7 +313,7 @@ def test_mixed_group_direct_answer_needs_no_stop_probe_and_keeps_answer_credit()
 
 def test_all_direct_answer_group_uses_only_unchanged_answer_advantage() -> None:
     base = compute_prompt_advantages(
-        [_direct_answer_credit(1.0, 1), _direct_answer_credit(0.0, 0)]
+        [_direct_answer_credit(1.0), _direct_answer_credit(0.0)]
     )
     records = [
         SimpleNamespace(
@@ -349,7 +347,7 @@ def test_all_direct_answer_group_uses_only_unchanged_answer_advantage() -> None:
 
 
 def test_real_search_still_fails_closed_when_stop_probes_are_absent() -> None:
-    base = compute_prompt_advantages([_credit(1.0, 1.0, 1)])
+    base = compute_prompt_advantages([_credit(1.0, 1.0)])
     records = [
         SimpleNamespace(
             prompt_global_id="prompt",

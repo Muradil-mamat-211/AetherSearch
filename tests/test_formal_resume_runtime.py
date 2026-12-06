@@ -212,8 +212,7 @@ def test_runtime_persists_complete_search_advantage_component_summary() -> None:
             1: "normalized_local_ig",
         },
         normalized_outcome=0.25,
-        centered_format_indicator=-0.25,
-        answer_advantage=0.0,
+        answer_advantage=0.25,
     )
     turns = (
         SimpleNamespace(
@@ -277,8 +276,7 @@ def test_runtime_accepts_answer_only_selected_payload_without_fake_search() -> N
         no_new_observation={},
         search_branch_by_search_index={},
         normalized_outcome=0.5,
-        centered_format_indicator=-0.5,
-        answer_advantage=0.0,
+        answer_advantage=0.5,
     )
     item = SimpleNamespace(
         record=SimpleNamespace(

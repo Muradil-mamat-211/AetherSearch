@@ -427,7 +427,6 @@ def test_mica_transport_has_no_role_gate_loss_and_masks_observation() -> None:
                 ANSWER_ONLY_RAGEN2_MICA_IG_V1_SINGLETON_OUTCOME_MODE
             ),
             "lambda_outcome": 1.0,
-            "lambda_format": 1.0,
             "normalization_epsilon": 1.0e-6,
             "zero_variance_tolerance": 1.0e-12,
             "mica": {"gamma": 1.0, "alpha": 0.5},
@@ -459,3 +458,7 @@ def test_mica_transport_has_no_role_gate_loss_and_masks_observation() -> None:
     assert not payload["decision_token_mask"].any().item()
     assert not payload["query_token_mask"].any().item()
     assert not payload["policy_mask"][:, 3].any().item()
+    for item, turn_advantages in zip(
+        prepared[0], payload["advantage_by_turn"], strict=True
+    ):
+        assert turn_advantages[1] == item.advantage.normalized_outcome

@@ -40,7 +40,7 @@ from agentic_rl.selection.candidate_pool import CandidatePool, PromptGroup
 POLICY_VERSION = 31
 
 
-def _credit(immediate_ig: float, outcome: float, format_indicator: int):
+def _credit(immediate_ig: float, outcome: float):
     return TrajectoryCreditInput(
         immediate_ig={0: immediate_ig},
         search_turn_indices=(0,),
@@ -48,7 +48,6 @@ def _credit(immediate_ig: float, outcome: float, format_indicator: int):
         policy_credit_eligible={0: True},
         outcome=outcome,
         outcome_reward_eligible=True,
-        format_indicator=format_indicator,
         answer_policy_credit_eligible=True,
     )
 
@@ -86,7 +85,7 @@ def _probe(
 
 def test_rebuilt_search_advantage_is_the_value_consumed_by_policy_objective() -> None:
     base = compute_prompt_advantages(
-        [_credit(1.0, 1.0, 1), _credit(-1.0, 0.0, 0)]
+        [_credit(1.0, 1.0), _credit(-1.0, 0.0)]
     )
     records = [
         SimpleNamespace(
@@ -213,11 +212,6 @@ def test_fixed_tensor_search_formula_uses_point_three_ig_weight() -> None:
         dtype=np.float64,
     )
     np.testing.assert_array_equal(actual_search, expected_search)
-
-    a_format = np.asarray([0.5, -0.5, 0.25, -0.25], dtype=np.float64)
-    answer_before = z_o + a_format
-    answer_after = z_o + a_format
-    np.testing.assert_array_equal(answer_after, answer_before)
 
 
 def test_ragen_selected_set_is_independent_of_search_advantage_lambda() -> None:

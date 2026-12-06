@@ -37,7 +37,6 @@ rollout:
 # cumulative normalized local IG, and Probe-routed normalized Outcome.
 advantage:
   lambda_outcome: 1.0
-  lambda_format: 1.0
 
 candidate_pool:
   initial_prompts: 64

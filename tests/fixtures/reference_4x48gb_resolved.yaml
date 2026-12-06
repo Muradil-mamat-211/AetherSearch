@@ -120,7 +120,6 @@ advantage:
   search_task_mode: answer_only_ragen2_mica_ig_v1_singleton_outcome
   gamma: 1.0
   lambda_outcome: 1.0
-  lambda_format: 1.0
   probe_epsilon: 1.0e-06
   search_advantage_formula: Z_O if peer_count == 1 else 0.5*A_ret + 0.5*A_loc
   outcome_fallback_to_search: true
@@ -137,7 +136,6 @@ advantage:
   - singleton_normalized_terminal_outcome
   answer_formula_terms:
   - normalized_outcome
-  - centered_format_indicator
   rescale_count_mode: none_mica_raw_suffix_return
   sufficiency_probe:
     enabled: false

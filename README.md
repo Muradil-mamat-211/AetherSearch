@@ -640,9 +640,9 @@ Z^O_{p,i}, & n_{p,t}=1,\\[6pt]
 }
 ```
 
-The single-peer fallback uses terminal outcome only and does not add format
-credit. An unavailable score is a separate fail-closed case. Search actions
-that are ineligible for policy credit are excluded from actor optimization.
+The single-peer fallback uses the normalized terminal outcome. An unavailable
+score is a separate fail-closed case. Search actions that are ineligible for
+policy credit are excluded from actor optimization.
 
 **Recorded trajectory cases.** The
 [Search-credit case study](docs/search-credit-case-study.md) examines actual
@@ -654,30 +654,10 @@ they do not validate the current v5 scorer or replace controlled ablations.
 
 ### 5. Answer credit and token masking
 
-Let the terminal format indicator be $`F_{p,i}\in\{0,1\}`$. Format credit is
-centered within the rollout group but is not divided by a standard deviation:
+Terminal Answer credit is the within-prompt normalized task outcome.
 
 ```math
-A^{\mathrm{format}}_{p,i}
-=
-F_{p,i}
--
-\frac1G\sum_{j=1}^{G}F_{p,j}.
-```
-
-Terminal Answer credit is:
-
-```math
-\boxed{
-\begin{aligned}
-A^{\mathrm{answer}}_{p,i}
-&=
-\lambda_OZ^O_{p,i}
-+
-\lambda_FA^{\mathrm{format}}_{p,i},\\[2pt]
-\lambda_O&=\lambda_F=1.
-\end{aligned}
-}
+\boxed{A^{\mathrm{answer}}_{p,i}=Z^O_{p,i}.}
 ```
 
 Retrieval gain is not routed into terminal Answer credit.
@@ -847,8 +827,7 @@ Input:
        1 peer: normalized terminal outcome
        unavailable retrieval score: 0
 
-7. Assign terminal Answer credit from normalized task outcome
-   plus centered format correctness.
+7. Assign terminal Answer credit from normalized task outcome.
 
 8. Expand turn credit to policy-generated tokens only.
 

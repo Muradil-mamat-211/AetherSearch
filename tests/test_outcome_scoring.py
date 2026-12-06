@@ -1,10 +1,8 @@
 import json
 import math
 
-import numpy as np
 import pytest
 
-from agentic_rl.outcome.format_indicator import centered_format_advantage
 from agentic_rl.outcome.parser import parse_model_trajectory
 from agentic_rl.outcome.token_f1 import (
     ANSWER_SPLIT,
@@ -14,12 +12,6 @@ from agentic_rl.outcome.token_f1 import (
     token_f1,
 )
 from agentic_rl.outcome.workers import score_trajectory_outcome
-
-
-def test_centered_binary_format_indicator() -> None:
-    result = centered_format_advantage([1, 1, 0, 0])
-    np.testing.assert_allclose(result, [0.5, 0.5, -0.5, -0.5])
-    assert result.mean() == 0.0
 
 
 @pytest.mark.parametrize(
