@@ -631,28 +631,12 @@ $Z^O_{p,i}=0$. The complete Search-credit rule for policy-eligible actions is:
 
 ```math
 \boxed{
-\begin{aligned}
-&A^{\mathrm{search}}_{p,i,t}=\\[2pt]
-&\begin{cases}
-\begin{aligned}
-&\tfrac12A^{\mathrm{return}}_{p,i,t}\\[1pt]
-&{}+\tfrac12A^{\mathrm{local}}_{p,i,t},
-\end{aligned}
-&
-n_{p,t}\ge2,
-\\[8pt]
-Z^O_{p,i},
-&
-n_{p,t}=1,
-\\[6pt]
-0,
-&
-\begin{aligned}
-&\text{retrieval score}\\[1pt]
-&\text{unavailable or invalid}.
-\end{aligned}
+A^{\mathrm{search}}_{p,i,t}=
+\begin{cases}
+\tfrac{1}{2}A^{\mathrm{return}}_{p,i,t}+\tfrac{1}{2}A^{\mathrm{local}}_{p,i,t}, & n_{p,t}\ge 2,\\[6pt]
+Z^O_{p,i}, & n_{p,t}=1,\\[6pt]
+0, & \text{retrieval score unavailable or invalid}.
 \end{cases}
-\end{aligned}
 }
 ```
 
@@ -733,15 +717,7 @@ Current-policy log-probabilities retain gradients and the pre-update learner
 actor supplies detached old-policy log-probabilities.
 
 ```math
-\boxed{
-\rho_j=
-\exp\!\left[
-\begin{aligned}
-&\log\pi_\theta(x_j\mid x_{1:j-1})\\[2pt]
-&\quad-\log\pi_{\mathrm{old}}(x_j\mid x_{1:j-1})
-\end{aligned}
-\right].
-}
+\boxed{\rho_j=\exp\!\left[\log\pi_\theta(x_j\mid x_{1:j-1})-\log\pi_{\mathrm{old}}(x_j\mid x_{1:j-1})\right].}
 ```
 
 **DAPO Clip-Higher.** Each action token is clipped independently using the
