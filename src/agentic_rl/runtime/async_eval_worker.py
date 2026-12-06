@@ -431,6 +431,7 @@ def run_worker(config_path: Path, run_dir: Path) -> int:
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
     evaluation = runtime_section(config, "evaluation")
+    retriever_runtime = retriever_runtime_options(config)
     retry_seconds = int(evaluation["retry_seconds"])
     minimum_free_mib = int(float(evaluation["minimum_free_memory_gib"]) * 1024)
     while not stop_requested:

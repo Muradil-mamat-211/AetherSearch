@@ -36,7 +36,7 @@
 | 🤗 DPO data | [muradil211/AetherSearch_DPO](https://huggingface.co/datasets/muradil211/AetherSearch_DPO) | train-only preference pairs, release manifest, attribution, and checksums |
 | 🤗 Search-R1 train data | [PeterJinGo/nq_hotpotqa_train](https://huggingface.co/datasets/PeterJinGo/nq_hotpotqa_train) | upstream `train.parquet`, pinned by checksum in `EXTERNAL_ASSETS.md` |
 | 🤗 Full eval data | [muradil211/AetherSearch-Eval](https://huggingface.co/datasets/muradil211/AetherSearch-Eval) | complete 51,713-row Search-R1 `test.parquet`, provenance, and checksums |
-| 🤗 RL training-time eval data | [muradil211/AetherSearch_Eval_1400](https://huggingface.co/datasets/muradil211/AetherSearch_Eval_1400) | frozen 1,400-question validation set used every 20 successful RL updates |
+| 🤗 RL training-time eval data | [muradil211/AetherSearch_Eval_1400](https://huggingface.co/datasets/muradil211/AetherSearch_Eval_1400) | frozen 1,400-question validation set used every 10 successful RL updates |
 | Retriever assets | [`EXTERNAL_ASSETS.md`](EXTERNAL_ASSETS.md#retriever-assets) | pinned upstream corpus, BM25, FAISS, and E5 revisions with checksums and download commands |
 | Code | this repository | strict SFT and DPO trainers and launchers, RL training code, configs, runtime assets, and tests |
 
@@ -153,8 +153,8 @@ single-GPU vLLM replicas. Training rollouts use `top_p=1.0` and
 `gpu_memory_utilization=0.5`. The actor update, old-policy forward, and
 reference forward each use a dynamic budget of 32,768 input tokens per
 learner GPU. Every 10 successful updates, the runtime saves a resumable
-checkpoint and exports the model weights. Every 20-update evaluation uses all
-1,400 questions from
+checkpoint, exports model weights, and queues evaluation on all 1,400
+questions from
 `muradil211/AetherSearch_Eval_1400`. Each run directory contains its resolved
 configuration. [RL recipe documentation](recipes/rl/README.md)
 

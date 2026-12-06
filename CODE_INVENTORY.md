@@ -4,23 +4,23 @@ This inventory covers every non-ignored file in the AetherSearch GitHub
 release. Model weights, optimizer checkpoints, eval result bundles, report
 archives, and runtime snapshots are not included.
 
-Generated UTC: `2026-12-06T14:06:25Z`
+Generated UTC: `2026-12-06T14:11:50Z`
 
 ## Summary
 
 - `assets`: `12` files, `850212` bytes
-- `configs`: `26` files, `47215` bytes
+- `configs`: `26` files, `47173` bytes
 - `docs`: `8` files, `165973` bytes
-- `documentation`: `4` files, `60770` bytes
+- `documentation`: `4` files, `60747` bytes
 - `dpo`: `13` files, `162412` bytes
 - `environment`: `6` files, `15243` bytes
-- `recipes`: `3` files, `8982` bytes
+- `recipes`: `3` files, `8948` bytes
 - `repo_root`: `3` files, `1683` bytes
 - `runtime_assets`: `4` files, `33712` bytes
 - `scripts`: `18` files, `76764` bytes
 - `sft`: `45` files, `620818` bytes
-- `src`: `89` files, `1327165` bytes
-- `tests`: `62` files, `585729` bytes
+- `src`: `89` files, `1327223` bytes
+- `tests`: `62` files, `587891` bytes
 - `third_party`: `5` files, `126026` bytes
 
 ## Files
@@ -48,14 +48,14 @@ Generated UTC: `2026-12-06T14:06:25Z`
 |---|---:|---|
 | `configs/README.md` | 5975 | `6466ae8b823267829ec2b40d8fc8a594165c510821e131b44a686ae1ac536621` |
 | `configs/assets/aethersearch_release_v1.yaml` | 4025 | `41daca49edc09f5e849dfde26e777df4788708b83f25ebd2327d74cb78c49872` |
-| `configs/base.yaml` | 6335 | `59e0ce22980ee0534a5461da58b4306772e1c112d1e6c7ae123117d98a9ee419` |
+| `configs/base.yaml` | 6335 | `f3dd9208bc921f1f38ed28911721210b2f9da2bc2c787a6e9afa8b4efc50b645` |
 | `configs/exact_ig.yaml` | 4274 | `8c8c7df092024d772afc4684c98158b54cd1ef2639236c1a2a284afcd50d8351` |
 | `configs/exact_ig_fast_path_audit_status.json` | 1107 | `de7b1386e33e9743f930cb398c39e6445055fda1a95cddc761e3d9bc184ff8c8` |
 | `configs/forced_refill_96_test.yaml` | 84 | `41da07ebaf0143c99c123cc4f63dcba01fbbda5d1969402c6b0ab985f4b97427` |
 | `configs/formal_resume_u20_3rank.yaml` | 436 | `a86e58cef9cf5f890753ec6c5208ec95246c01d49010f023c21d6ba0e3ed3445` |
 | `configs/formal_resume_u20_3rank_48cpu.yaml` | 681 | `8ef0bf99193d25f49797dae54853aa3500f0b7819ac62ffc32d30aa4df583949` |
 | `configs/formal_resume_u20_to_u500.yaml` | 1618 | `3b481cff0555b3e68914d00cebbfbce116c2ddb1e59274ebbe838dc301652bac` |
-| `configs/formal_train.yaml` | 3194 | `63a00dddfb1914844d2afbb327a7491e62be50d307bec5332b71ecd476a0461a` |
+| `configs/formal_train.yaml` | 3152 | `066aa44106785c0cf4ad2b6ce8df8ac23170416a3778da42ccc79507a86fc1d0` |
 | `configs/formal_train_answer_only_ragen2_mica_ig_v1.yaml` | 1795 | `9be2a0f51bdc5db1197604082d7fe00a9bcebad1f232136e4cc8f79ef20a8fe3` |
 | `configs/formal_train_answer_only_ragen2_paper_mica_ig_v1.yaml` | 233 | `96ce72b40d0bccbb6a8e5683d55db8fd78ddf0500958c88876e0f7cd17dca925` |
 | `configs/formal_train_role_localized_gate.yaml` | 1404 | `77f0ce4dee74c0db2aab35bc231aefb604dc9d0d0740dbf4fad75cee0a3f1a84` |
@@ -91,9 +91,9 @@ Generated UTC: `2026-12-06T14:06:25Z`
 | path | bytes | sha256 |
 |---|---:|---|
 | `EXTERNAL_ASSETS.md` | 8134 | `5f2fd74524244100deb09fb2b706d2b72130631671c1e6d827a26aa4103cffb4` |
-| `README.md` | 42527 | `563214d658f7cd0096b5012e81694a25befcef0b79dc721f5bafcc8c5ce1e3bc` |
+| `README.md` | 42513 | `a46644533a67691486c65df9e761752ec9276e6802d1d9fd4494aceeeeb231d6` |
 | `THIRD_PARTY_NOTICES.md` | 6098 | `f5eb49726de47e3ad7b3897840482d5aee7c854fc1921465e77cf8ff03dae682` |
-| `TRAINING_REPRODUCTION.md` | 4011 | `264a7d8229959ffa2cc923f7643180e25e036c646f0d427de810f6c7a8a34019` |
+| `TRAINING_REPRODUCTION.md` | 4002 | `d8c6607b619cafcacc6dcd7c51abe4e631c723c7d74ace61490361e9681c39a0` |
 
 ### dpo
 
@@ -128,7 +128,7 @@ Generated UTC: `2026-12-06T14:06:25Z`
 
 | path | bytes | sha256 |
 |---|---:|---|
-| `recipes/rl/README.md` | 5972 | `e02fcb8534a04908d9fa635de0300d247174397e1ce5e5bd770f17cb576d2953` |
+| `recipes/rl/README.md` | 5938 | `265dd1a2a5b7e0f991d537b52838320e5019d22ca909f9a00726c34eca6d2413` |
 | `recipes/rl/train_4x48gb.yaml` | 1973 | `1c0246aeaabf5addad11dd9b80ba14b4f65853b130682c1c5317310a3c3b8b2c` |
 | `recipes/rl/train_5x48gb.yaml` | 1037 | `ba206047aa11108a0203c121afbcd0862d1eb8250d2f2acd878885d50f024047` |
 
@@ -284,7 +284,7 @@ Generated UTC: `2026-12-06T14:06:25Z`
 | `src/agentic_rl/rollout/trajectory_schema.py` | 25751 | `885677df7d0ac2e7b0341594f23b9baccb55a12204425f6e0ccd745ff61e34c3` |
 | `src/agentic_rl/rollout/vllm_manager.py` | 2624 | `497a365e83eae4ffb48319db313da983ccd7c1e72d918238c6927f001f230ee9` |
 | `src/agentic_rl/runtime/__init__.py` | 725 | `831726e72cf248b236926bddd60917d4302927f6bf42a06fe1b1fd3be017d7bf` |
-| `src/agentic_rl/runtime/async_eval_worker.py` | 19809 | `2def30522f04b4bee7dc18821cc392e52dd39e1959cc4ebfa70cb5e2e4a2b546` |
+| `src/agentic_rl/runtime/async_eval_worker.py` | 19867 | `8a81c1aa0472b336a38bed3d92d942b08f91fe61f506114d35a80b33dc696d53` |
 | `src/agentic_rl/runtime/capped_vllm.py` | 29582 | `07d33a34c5dea7725216cc1fb660e26a7cf6c594d7fa7a4c269d3d216d4cfee2` |
 | `src/agentic_rl/runtime/entrypoint.py` | 491 | `b89c28df1a5f9ac848cb3b77487efe614d680b1f908a5ffc6d0bc4b0347bb68d` |
 | `src/agentic_rl/runtime/environment.py` | 3411 | `0d2fe6945210566e6518261f5d2aa2934796e464fd37f2545ffbf35d3e681d15` |
@@ -330,14 +330,14 @@ Generated UTC: `2026-12-06T14:06:25Z`
 | `tests/fixtures/formal_train_mica_4x48gb.yaml` | 310 | `0245b4e653608f9c8a705f74273d8b806ec5e9871cef415e950cff319ac65255` |
 | `tests/fixtures/formal_train_paper_mica_4x48gb.yaml` | 257 | `76340ccd88fe1c512a15ed6c33465ed0dc44c7f9975d9eb50aa430f136ca0910` |
 | `tests/fixtures/pilot_20_5x48gb.yaml` | 236 | `9612e025af31616e6a6f54e8fa54d63b7621a006326e3c9ba5400cd4e224ffa0` |
-| `tests/fixtures/reference_4x48gb_resolved.yaml` | 17365 | `a6be271aca567cf88d6c046569b8738c950f74bd3e8920a1ad79c20e4927f057` |
+| `tests/fixtures/reference_4x48gb_resolved.yaml` | 17365 | `fbbcd788df1b40a92f90636eaab2082a2837c90edc311bb8f7d2fffabf3417a8` |
 | `tests/gpu_test_guard.py` | 381 | `89e7b1d626f48868ef99e49382835c797cb2ddc3125b8daa3b7e2fa4ea85d700` |
 | `tests/support/exact_ig_fast_path_audit.py` | 81283 | `f9954f9b143274cc2eb7c2b8dda891227ae3628db5da5be33b51ae21f4ede419` |
 | `tests/test_48cpu_resource_profile.py` | 2770 | `8d0a14001ecd72fbc8842c713e929d8ff872282d6eedee6ef371d42376f52fc4` |
 | `tests/test_a2tgpo_advantage.py` | 8894 | `7efbf13ea73e375196405033559860bafa29a49d78501fc7d7732ec5e793bdb1` |
-| `tests/test_answer_only_ragen2_mica_integration.py` | 16868 | `7c0547c422c21ac3ebeed3ecb4f1d07aa0930a0b2b34691a359b04b1d6fae6cf` |
+| `tests/test_answer_only_ragen2_mica_integration.py` | 17078 | `83ce8dcc248c25f41fdb653307d615fe9cd4f004ce9daf05f73fc5aac126b939` |
 | `tests/test_async_retriever_client.py` | 3026 | `319456e20f6b7764dc1094f81ad2938f042614a08e91061d83f12562b0831031` |
-| `tests/test_config_schema.py` | 8582 | `091bb47033c83281bec48cad3bb552cc31309d220a42e3b5d77a1f33f4debb10` |
+| `tests/test_config_schema.py` | 8582 | `1317f866f2bf255c203b278939a844cc679ba40733a0f02b5a32f8afb61a62e1` |
 | `tests/test_dataset_view.py` | 1600 | `66a57c987800e61425d5eb30452b0baaa118f42a7925b55eeb0430d434051d54` |
 | `tests/test_dpo_data_construction.py` | 18066 | `d78ad5312be92463eb40c08484e805309e588b3cdddda64c0b85fd50fbaeeac5` |
 | `tests/test_dpo_trainer.py` | 13670 | `f6fbc9e2daf514fa517d583ebbd971cfc8c34de719377648919ede28ffb7c771` |
@@ -348,10 +348,10 @@ Generated UTC: `2026-12-06T14:06:25Z`
 | `tests/test_exact_ig_structure.py` | 17048 | `08d6dc513dac4d433bc4263a6ecc41809c99a0b13763a79edc643e35d048bda5` |
 | `tests/test_exact_ig_v4_fp32.py` | 10101 | `031a22082c511526f83a9a3e23a8c4963d6c3c8f23906b37f674981b3301cff6` |
 | `tests/test_final_asearch_production_contract.py` | 8966 | `55bebc3e48e0528e39bd747c5e0800e4c2264dc6c5f1412bfa043c95f19e551d` |
-| `tests/test_final_pretrain_controls.py` | 3716 | `e1208b45d61dedfc04a44e87b6489ba559ef90073f9c5b6034ed887f48e75d0a` |
+| `tests/test_final_pretrain_controls.py` | 3716 | `e9569bc66ba56afb9d9fedc69e10b055c2ea132bb318027c43c01b73a1122ec3` |
 | `tests/test_fixed_eval_full_manifest.py` | 6230 | `d35716d78b9deaf72183901c0a659b10b97ad3346ddb2eb9f06418cca8a80ff7` |
-| `tests/test_formal_resume_runtime.py` | 16277 | `32ec779c5128bf324e4f062d4bdbcc8fff088eec3ecd629184cd612e256f8efb` |
-| `tests/test_fresh_formal_sc_launch.py` | 4742 | `56b2f92ec668159df1342330661af8beeb1c89bd72156f3eb2d8ba3a98ab1609` |
+| `tests/test_formal_resume_runtime.py` | 18229 | `0e49e8316e2aed2c01b23bbda858456f288e38f8e5f349bc3aa837c9f6f604fd` |
+| `tests/test_fresh_formal_sc_launch.py` | 4742 | `5b1a692b4419995ff30652c08366a6a5729dcfb1242e508636051c90735e00cc` |
 | `tests/test_fused_k3_learner.py` | 15667 | `7d6fdf3293a5916747cd21170c3846561eda308b9903f174716a750ad38d7489` |
 | `tests/test_igpo_f1_parity.py` | 1651 | `d2abb6cd8637921af94e1529d8dcf3c9607abb4d6777c0453a17c5d46f53f4fa` |
 | `tests/test_learner_optimizer_offload.py` | 7774 | `bcd8b9ca45f87c28540913e24c586d3fb30101f18b5195925a6ba2e0748d287d` |

@@ -136,7 +136,7 @@ def test_resolved_config_locks_requested_topology_and_algorithm() -> None:
     schedule = config["formal_schedule"]
     assert schedule["checkpoint_every_successful_updates"] == 10
     assert config["checkpoint"]["smoke_model_checkpoints"] is False
-    assert schedule["fixed_eval_every_successful_updates"] == 20
+    assert schedule["fixed_eval_every_successful_updates"] == 10
     assert schedule["optimizer_family"] is None
     assert schedule["learning_rate"] is None
     # Capacity tuning is supplied by the explicitly composed hardware profile,

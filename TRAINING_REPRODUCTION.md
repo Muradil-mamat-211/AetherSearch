@@ -77,7 +77,7 @@ Use `--config recipes/rl/train_4x48gb.yaml` for the published four-GPU reference
 configuration, whose rollout uses `top_p=0.95`.
 
 Every 10 successful updates, the runtime saves a resumable checkpoint and
-exports the model weights. Every 20 successful updates, it queues evaluation
+exports the model weights. It queues evaluation at the same cadence
 over all 1,400 rows of `eval_1400.jsonl` from
 [muradil211/AetherSearch_Eval_1400](https://huggingface.co/datasets/muradil211/AetherSearch_Eval_1400).
 The same frozen manifest is used at every cadence point through update 500.

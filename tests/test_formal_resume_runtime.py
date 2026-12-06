@@ -14,16 +14,17 @@ import pytest
 
 from agentic_rl.config import load_config
 from agentic_rl.controller.attempt_state import TrainingState
+from agentic_rl.runtime import async_eval_worker
 
 from config_support import FORMAL_RESUME_CONFIG, MICA_CONFIG, PILOT_CONFIG
 from agentic_rl.runtime.formal_state import (
+    atomic_write_json,
     claim_next_eval,
     complete_eval,
     enqueue_eval,
     eval_queue_snapshot,
     seed_completed_eval,
 )
-from agentic_rl.runtime.async_eval_worker import _target_successful_update
 from agentic_rl.runtime.fsdp_worker import (
     StrictOnPolicyFSDP2Worker,
     _load_safetensors_state_dict_with_tied_key_validation,
@@ -188,16 +189,23 @@ def test_legacy_formal_resume_preserves_its_checkpoint_cadence(monkeypatch) -> N
 
 
 @pytest.mark.parametrize(
-    ("final_update", "expected_eval_updates"),
-    [(500, [20]), (30, [20, 30])],
+    ("final_update", "eval_interval", "expected_eval_updates"),
+    [(500, None, [10, 20, 30]), (500, 20, [20]), (30, 20, [20, 30])],
 )
-def test_formal_commit_saves_every_ten_and_queues_evaluation_every_twenty(
-    tmp_path: Path, monkeypatch, final_update: int, expected_eval_updates: list[int]
+def test_formal_commit_saves_every_ten_and_respects_eval_cadence(
+    tmp_path: Path,
+    monkeypatch,
+    final_update: int,
+    eval_interval: int | None,
+    expected_eval_updates: list[int],
 ) -> None:
     monkeypatch.setenv("AGENTIC_RL_RUNTIME_STAGE", "FORMAL")
     monkeypatch.setenv("AGENTIC_RL_RUN_DIR", str(tmp_path))
     config = load_config(ROOT / "recipes" / "rl" / "train_5x48gb.yaml")
-    config["formal_schedule"]["total_successful_updates"] = final_update
+    schedule = config["formal_schedule"]
+    schedule["total_successful_updates"] = final_update
+    if eval_interval is not None:
+        schedule["fixed_eval_every_successful_updates"] = eval_interval
     adapter = VerlAttemptRuntimeAdapter(config)
     adapter.topology = SimpleNamespace()
     worker_results = {
@@ -257,13 +265,57 @@ def test_formal_commit_saves_every_ten_and_queues_evaluation_every_twenty(
     assert eval_updates == expected_eval_updates
 
 
+def test_async_eval_worker_processes_the_u10_checkpoint(
+    tmp_path: Path, monkeypatch
+) -> None:
+    config_path = ROOT / "recipes" / "rl" / "train_5x48gb.yaml"
+    config = load_config(config_path)
+    config["formal_schedule"]["total_successful_updates"] = 10
+    enqueue_eval(
+        tmp_path,
+        update=10,
+        model_path=tmp_path / "models" / "update_010",
+        actor_checksum="actor-u010",
+    )
+    atomic_write_json(
+        tmp_path / "state" / "trainer_result.json",
+        {"status": "PASS", "successful_update_step": 10},
+    )
+    monkeypatch.setattr(async_eval_worker, "load_config", Mock(return_value=config))
+    monkeypatch.setattr(async_eval_worker.signal, "signal", Mock())
+    monkeypatch.setattr(
+        async_eval_worker,
+        "time",
+        SimpleNamespace(
+            time=async_eval_worker.time.time,
+            sleep=Mock(side_effect=AssertionError("Evaluation task should not retry")),
+        ),
+    )
+    monkeypatch.setattr(
+        async_eval_worker, "_gpu_snapshot", Mock(return_value={"memory_free_mib": 48000})
+    )
+    query_health = Mock()
+    monkeypatch.setattr(async_eval_worker, "query_health", query_health)
+    run_task = Mock(return_value={"status": "PASS"})
+    monkeypatch.setattr(async_eval_worker, "_run_task", run_task)
+
+    assert async_eval_worker.run_worker(config_path, tmp_path) == 0
+    query_health.assert_called_once_with(
+        config["retriever"]["service_url"],
+        timeout_seconds=float(config["runtime"]["retriever"]["health_timeout_seconds"]),
+    )
+    assert run_task.call_args.kwargs["task"]["update"] == 10
+    tasks = eval_queue_snapshot(tmp_path)["tasks"]
+    assert [task["status"] for task in tasks] == ["completed"]
+
+
 def test_pilot_checkpoint_and_async_eval_target_are_update_twenty(monkeypatch) -> None:
     monkeypatch.setenv("AGENTIC_RL_RUNTIME_STAGE", "PILOT20")
     config = load_config(PILOT_CONFIG)
     adapter = VerlAttemptRuntimeAdapter(config)
     assert not adapter._should_checkpoint(10)
     assert adapter._should_checkpoint(20)
-    assert _target_successful_update(config) == 20
+    assert async_eval_worker._target_successful_update(config) == 20
 
 
 def test_runtime_persists_complete_search_advantage_component_summary() -> None:

@@ -42,11 +42,15 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIG = "tests/fixtures/formal_train_mica_4x48gb.yaml"
 
 
-@pytest.mark.parametrize(("update", "expect_eval"), [(10, False), (20, True)])
+@pytest.mark.parametrize(
+    ("update", "eval_interval", "expect_eval"),
+    [(10, None, True), (20, None, True), (10, 20, False)],
+)
 def test_verified_resume_recreates_only_missing_cadence_artifacts(
     tmp_path: Path,
     monkeypatch,
     update: int,
+    eval_interval: int | None,
     expect_eval: bool,
 ) -> None:
     monkeypatch.setenv("AGENTIC_RL_RUNTIME_STAGE", "FORMAL")
@@ -58,6 +62,8 @@ def test_verified_resume_recreates_only_missing_cadence_artifacts(
         str(resume_checkpoint),
     )
     config = load_config(ROOT / CONFIG)
+    if eval_interval is not None:
+        config["formal_schedule"]["fixed_eval_every_successful_updates"] = eval_interval
     config["paths"]["runtime_root"] = str(tmp_path / "run")
     config["checkpoint"][
         "materialize_missing_cadence_artifacts_on_resume"

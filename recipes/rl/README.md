@@ -52,9 +52,8 @@ The actor's AdamW moments reside on the CPU between optimizer steps and are
 loaded to the actor parameter devices for the single step. The optimizer
 offload and token budgets require target-GPU memory and throughput validation.
 
-The formal runtime saves a resumable checkpoint and exports the model weights
-every 10 successful updates. Evaluation runs every 20 successful updates
-and uses all 1,400 rows of
+Every 10 successful updates, the formal runtime saves a resumable checkpoint,
+exports model weights, and queues evaluation on all 1,400 rows of
 [`muradil211/AetherSearch_Eval_1400`](https://huggingface.co/datasets/muradil211/AetherSearch_Eval_1400),
 in original `eval_1400.jsonl` row order. The manifest locks the file SHA-256,
 total row count, seven source counts, and
