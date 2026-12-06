@@ -48,7 +48,7 @@ def test_formal_total_remains_user_supplied() -> None:
     config = load_config(FORMAL_CONFIG)
     assert config["formal"]["total_successful_updates"] is None
     assert config["formal_schedule"]["total_successful_updates"] is None
-    assert config["formal_schedule"]["checkpoint_every_successful_updates"] == 20
+    assert config["formal_schedule"]["checkpoint_every_successful_updates"] == 10
     assert config["formal_schedule"]["fixed_eval_every_successful_updates"] == 20
     assert config["formal_schedule"]["learner_micro_batch_size"] == 8
     assert config["rollout"]["candidate_prompts_max"] == 128

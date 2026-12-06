@@ -100,7 +100,6 @@ formal_schedule:
   # Capacity-dependent; supplied by an explicit hardware/reference profile.
   learner_micro_batch_size: null
   total_successful_updates: null
-  checkpoint_every_successful_updates: 20
   fixed_eval_every_successful_updates: 20
   maximum_prompt_length: 2048
   maximum_response_length: 6144

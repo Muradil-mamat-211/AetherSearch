@@ -152,7 +152,9 @@ evaluation, and physical GPUs 1–4 to the four-rank FSDP2 learner and four
 single-GPU vLLM replicas. Training rollouts use `top_p=1.0` and
 `gpu_memory_utilization=0.5`. The actor update, old-policy forward, and
 reference forward each use a dynamic budget of 32,768 input tokens per
-learner GPU. Every 20-update evaluation uses all 1,400 questions from
+learner GPU. Every 10 successful updates, the runtime saves a resumable
+checkpoint and exports the model weights. Every 20-update evaluation uses all
+1,400 questions from
 `muradil211/AetherSearch_Eval_1400`. Each run directory contains its resolved
 configuration. [RL recipe documentation](recipes/rl/README.md)
 

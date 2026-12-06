@@ -158,7 +158,7 @@ formal_schedule:
   warmup: null
   learner_micro_batch_size: null
   total_successful_updates: null
-  checkpoint_every_successful_updates: 20
+  checkpoint_every_successful_updates: 10
   fixed_eval_every_successful_updates: 20
   maximum_prompt_length: null
   maximum_response_length: null

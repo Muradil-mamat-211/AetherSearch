@@ -85,7 +85,7 @@ source_config["formal"]["total_successful_updates"] = 500
 source_config["formal_schedule"]["total_successful_updates"] = 500
 source_config["scheduler"]["total_successful_updates"] = 500
 # The recovery run must preserve every complete cadence checkpoint. This is
-# intentionally independent from checkpoint cadence (which remains 20).
+# independent from the checkpoint cadence recorded by the source run.
 source_config["checkpoint"]["formal_limit"] = None
 validate_config(source_config)
 assert_formal_hyperparameters_approved(source_config)

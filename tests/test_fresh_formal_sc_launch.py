@@ -56,7 +56,7 @@ def test_public_recipe_is_u0_mica_and_full_eval() -> None:
         config["evaluation"]["expected_source_counts"]
     )
     assert config["formal_schedule"]["fixed_eval_every_successful_updates"] == 20
-    assert config["formal_schedule"]["checkpoint_every_successful_updates"] == 20
+    assert config["formal_schedule"]["checkpoint_every_successful_updates"] == 10
     assert config["evaluation"]["do_sample"] is False
     assert config["evaluation"]["temperature"] == 0.0
     assert config["evaluation"]["sampling_top_p"] == 1.0

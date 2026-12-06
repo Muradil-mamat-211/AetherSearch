@@ -9,8 +9,7 @@ paths:
   runtime_root: ${AETHERSEARCH_RUNTIME_ROOT}/formal_training
 
 checkpoint:
-  # Keep every complete formal checkpoint. Cadence remains every 20
-  # successful updates; no retention-based deletion is allowed.
+  # Keep every complete formal checkpoint written on the configured cadence.
   formal_limit: null
   # A checkpoint is integrity-checked in a read-only subprocess at commit.
   # Full distributed restore is qualified in a fresh runtime, avoiding a

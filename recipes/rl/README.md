@@ -52,7 +52,9 @@ The actor's AdamW moments reside on the CPU between optimizer steps and are
 loaded to the actor parameter devices for the single step. The optimizer
 offload and token budgets require target-GPU memory and throughput validation.
 
-Every evaluation scheduled at a 20-update checkpoint uses all 1,400 rows of
+The formal runtime saves a resumable checkpoint and exports the model weights
+every 10 successful updates. Evaluation runs every 20 successful updates
+and uses all 1,400 rows of
 [`muradil211/AetherSearch_Eval_1400`](https://huggingface.co/datasets/muradil211/AetherSearch_Eval_1400),
 in original `eval_1400.jsonl` row order. The manifest locks the file SHA-256,
 total row count, seven source counts, and
@@ -70,8 +72,7 @@ hf download muradil211/AetherSearch_Eval_1400 eval_1400.jsonl \
 ```
 
 Set `AETHERSEARCH_VALIDATION_DATA=/path/to/eval-data/eval_1400.jsonl` in the
-local environment file. Training data, the 20-update cadence, greedy decoding,
-and scoring remain unchanged.
+local environment file. Evaluation uses greedy decoding.
 
 Download the upstream Search-R1 training parquet; it is not duplicated in this
 repository:

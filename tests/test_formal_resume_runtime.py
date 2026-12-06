@@ -8,10 +8,12 @@ import inspect
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 from agentic_rl.config import load_config
+from agentic_rl.controller.attempt_state import TrainingState
 
 from config_support import FORMAL_RESUME_CONFIG, MICA_CONFIG, PILOT_CONFIG
 from agentic_rl.runtime.formal_state import (
@@ -174,14 +176,85 @@ def test_checkpoint_limit_none_does_not_delete_complete_checkpoints(
     assert "shutil.rmtree" in source
 
 
-def test_formal_checkpoint_cadence_is_every_twenty(monkeypatch) -> None:
+def test_legacy_formal_resume_preserves_its_checkpoint_cadence(monkeypatch) -> None:
     monkeypatch.setenv("AGENTIC_RL_RUNTIME_STAGE", "FORMAL")
     config = load_config(FORMAL_RESUME_CONFIG)
     adapter = VerlAttemptRuntimeAdapter(config)
+    assert not adapter._should_checkpoint(10)
     assert adapter._should_checkpoint(20)
     assert adapter._should_checkpoint(40)
     assert not adapter._should_checkpoint(41)
     assert adapter._should_checkpoint(500)
+
+
+@pytest.mark.parametrize(
+    ("final_update", "expected_eval_updates"),
+    [(500, [20]), (30, [20, 30])],
+)
+def test_formal_commit_saves_every_ten_and_queues_evaluation_every_twenty(
+    tmp_path: Path, monkeypatch, final_update: int, expected_eval_updates: list[int]
+) -> None:
+    monkeypatch.setenv("AGENTIC_RL_RUNTIME_STAGE", "FORMAL")
+    monkeypatch.setenv("AGENTIC_RL_RUN_DIR", str(tmp_path))
+    config = load_config(ROOT / "recipes" / "rl" / "train_5x48gb.yaml")
+    config["formal_schedule"]["total_successful_updates"] = final_update
+    adapter = VerlAttemptRuntimeAdapter(config)
+    adapter.topology = SimpleNamespace()
+    worker_results = {
+        "strict_attempt_counts": [
+            {
+                "zero_grad": 1,
+                "optimizer_step": 1,
+                "scheduler_step": 1,
+                "backward_microbatches": 1,
+            }
+        ],
+        "last_actor_local_parameter_digest": ["actor-local-digest"],
+    }
+    adapter.worker_group = SimpleNamespace(execute_all_sync=worker_results.__getitem__)
+    adapter.agent_loop_manager = SimpleNamespace(
+        synchronize_from_actor=Mock(
+            return_value={"versions": [None] * config["learner"]["world_size"]}
+        ),
+        sleep_for_scoring=Mock(),
+    )
+    monkeypatch.setattr(adapter, "actor_parameter_checksum", Mock(return_value="actor"))
+    monkeypatch.setattr(
+        adapter, "_verify_checkpoint_readonly_subprocess",
+        Mock(return_value={"status": "PASS"}),
+    )
+    monkeypatch.setattr(
+        adapter, "_verify_checkpoint_without_live_reload",
+        Mock(return_value={"status": "PASS"}),
+    )
+    monkeypatch.setattr(adapter, "checkpoint_resource_preflight", Mock())
+    monkeypatch.setattr(adapter, "_aggregate_update_metrics", Mock(return_value={}))
+    monkeypatch.setattr(adapter, "_persist_attempt_metrics", Mock())
+    monkeypatch.setattr(adapter, "_write_metrics", Mock())
+
+    checkpoint_root = tmp_path / "checkpoints" / "resume"
+    checkpoint_root.mkdir(parents=True)
+    save = Mock(
+        side_effect=lambda state: checkpoint_root / str(state.successful_update_step)
+    )
+    export = Mock(
+        side_effect=lambda state, **_: tmp_path / "models" / str(state.successful_update_step)
+    )
+    monkeypatch.setattr(adapter, "_save_checkpoint", save)
+    monkeypatch.setattr(adapter, "_export_model_checkpoint", export)
+
+    for step in (9, 10, 11, 19, 20, 21, 30):
+        adapter.commit_successful_update(
+            TrainingState(attempt_id=step + 1, successful_update_step=step)
+        )
+
+    saved_steps = [call.args[0].successful_update_step for call in save.call_args_list]
+    exported_steps = [
+        call.args[0].successful_update_step for call in export.call_args_list
+    ]
+    assert saved_steps == exported_steps == [10, 20, 30]
+    eval_updates = [task["update"] for task in eval_queue_snapshot(tmp_path)["tasks"]]
+    assert eval_updates == expected_eval_updates
 
 
 def test_pilot_checkpoint_and_async_eval_target_are_update_twenty(monkeypatch) -> None:

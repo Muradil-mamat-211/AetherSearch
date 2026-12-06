@@ -9,6 +9,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+import pytest
 import yaml
 
 from agentic_rl.advantage.mica_ig import (
@@ -41,12 +42,16 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIG = "tests/fixtures/formal_train_mica_4x48gb.yaml"
 
 
+@pytest.mark.parametrize(("update", "expect_eval"), [(10, False), (20, True)])
 def test_verified_resume_recreates_only_missing_cadence_artifacts(
     tmp_path: Path,
     monkeypatch,
+    update: int,
+    expect_eval: bool,
 ) -> None:
     monkeypatch.setenv("AGENTIC_RL_RUNTIME_STAGE", "FORMAL")
-    resume_checkpoint = tmp_path / "source" / "update_020"
+    model_name = f"update_{update:03d}"
+    resume_checkpoint = tmp_path / "source" / model_name
     resume_checkpoint.mkdir(parents=True)
     monkeypatch.setenv(
         "AGENTIC_RL_RESUME_CHECKPOINT",
@@ -58,22 +63,22 @@ def test_verified_resume_recreates_only_missing_cadence_artifacts(
         "materialize_missing_cadence_artifacts_on_resume"
     ] = True
     adapter = runtime_adapter_module.VerlAttemptRuntimeAdapter(config)
-    checksum = "actor-checksum-u020"
+    checksum = f"actor-checksum-u{update:03d}"
     monkeypatch.setattr(adapter, "actor_parameter_checksum", lambda: checksum)
 
     class FakeWorkerGroup:
         def execute_all_sync(self, method: str, model: str, step: int, actor: str):
             assert method == "load_restored_reward_snapshot_from_hf"
-            assert Path(model).name == "update_020"
-            assert step == 20
+            assert Path(model).name == model_name
+            assert step == update
             assert actor == checksum
             return [
                 {
                     "rank": rank,
-                    "successful_update_step": 20,
+                    "successful_update_step": update,
                     "actor_checksum_before": checksum,
                     "actor_checksum_after": checksum,
-                    "reward_snapshot_checksum": "reward-u020",
+                    "reward_snapshot_checksum": f"reward-u{update:03d}",
                     "reward_parameter_dtype": "float32",
                 }
                 for rank in range(3)
@@ -87,14 +92,14 @@ def test_verified_resume_recreates_only_missing_cadence_artifacts(
         actor_checksum: str,
         allow_restored_checkpoint_boundary: bool = False,
     ) -> Path:
-        assert state.successful_update_step == 20
+        assert state.successful_update_step == update
         assert actor_checksum == checksum
         assert allow_restored_checkpoint_boundary is True
         destination = (
             Path(config["paths"]["runtime_root"])
             / "checkpoints"
             / "models"
-            / "update_020"
+            / model_name
         )
         destination.mkdir(parents=True)
         model_file = destination / "model.safetensors"
@@ -106,21 +111,21 @@ def test_verified_resume_recreates_only_missing_cadence_artifacts(
         (destination / "training_metadata.json").write_text(
             json.dumps(
                 {
-                    "successful_update_step": 20,
+                    "successful_update_step": update,
                     "actor_checksum": checksum,
                     "manifest": {"model.safetensors": model_sha256},
                 }
             ),
             encoding="utf-8",
         )
-        (destination / "COMPLETED").write_text("20\n", encoding="utf-8")
+        (destination / "COMPLETED").write_text(f"{update}\n", encoding="utf-8")
         adapter._last_model_checkpoint = destination
         return destination
 
     monkeypatch.setattr(adapter, "_export_model_checkpoint", fake_export)
     state = TrainingState(
-        attempt_id=20,
-        successful_update_step=20,
+        attempt_id=update,
+        successful_update_step=update,
         data_cursor=1984,
     )
     first = adapter._materialize_missing_resume_cadence_artifacts(state)
@@ -128,9 +133,9 @@ def test_verified_resume_recreates_only_missing_cadence_artifacts(
     assert first is not None and first["model_export_created"] is True
     assert second is not None and second["model_export_created"] is False
     queue = eval_queue_snapshot(config["paths"]["runtime_root"])
-    assert len(queue["tasks"]) == 1
-    assert queue["tasks"][0]["update"] == 20
-    assert queue["tasks"][0]["status"] == "pending"
+    assert [task["update"] for task in queue["tasks"]] == ([update] if expect_eval else [])
+    assert (first["eval_task"] is not None) == expect_eval
+    assert all(task["status"] == "pending" for task in queue["tasks"])
     assert first["optimizer_steps_during_recovery"] == 0
     assert first["scheduler_steps_during_recovery"] == 0
     assert first["resume_checkpoint_writes_during_recovery"] == 0

@@ -4682,6 +4682,16 @@ class VerlAttemptRuntimeAdapter:
             return step % interval == 0
         return False
 
+    def _formal_eval_due(self, step: int) -> bool:
+        schedule = self.config["formal_schedule"]
+        interval = int(schedule["fixed_eval_every_successful_updates"])
+        # Async evaluation waits for the final checkpoint's evaluation.
+        final_async_eval = (
+            self.config.get("evaluation", {}).get("asynchronous", False)
+            and step == schedule["total_successful_updates"]
+        )
+        return step > 0 and (step % interval == 0 or final_async_eval)
+
     def checkpoint_resource_preflight(
         self,
         *,
@@ -4972,12 +4982,7 @@ class VerlAttemptRuntimeAdapter:
             )
 
         step = int(state.successful_update_step)
-        cadence = int(
-            self.config["formal_schedule"][
-                "fixed_eval_every_successful_updates"
-            ]
-        )
-        if step <= 0 or step % cadence != 0:
+        if step <= 0 or not self._should_checkpoint(step):
             return None
 
         run_root = Path(str(self.config["paths"]["runtime_root"])).resolve()
@@ -5065,11 +5070,15 @@ class VerlAttemptRuntimeAdapter:
         ) != 1:
             raise RuntimeError("Restored Reward Snapshot differs across ranks")
 
-        eval_task = enqueue_eval(
-            run_root,
-            update=step,
-            model_path=model_path,
-            actor_checksum=actor_checksum,
+        eval_task = (
+            enqueue_eval(
+                run_root,
+                update=step,
+                model_path=model_path,
+                actor_checksum=actor_checksum,
+            )
+            if self._formal_eval_due(step)
+            else None
         )
         report = {
             "status": "PASS",
@@ -5587,6 +5596,9 @@ class VerlAttemptRuntimeAdapter:
                         "asynchronous",
                         False,
                     )
+                ) and (
+                    self.stage == "PILOT20"
+                    or self._formal_eval_due(state.successful_update_step)
                 ):
                     enqueue_eval(
                         self.config["paths"]["runtime_root"],
@@ -6877,15 +6889,10 @@ class VerlAttemptRuntimeAdapter:
             }
         elif self.stage == "FORMAL":
             if not bool(self.config.get("evaluation", {}).get("asynchronous", False)):
-                cadence = int(
-                    self.config["formal_schedule"][
-                        "fixed_eval_every_successful_updates"
-                    ]
-                )
                 evaluation_steps = {
                     value
                     for value in range(0, int(target_successful_updates) + 1)
-                    if value == 0 or value % cadence == 0
+                    if value == 0 or self._formal_eval_due(value)
                 }
         if (
             state.successful_update_step in evaluation_steps
