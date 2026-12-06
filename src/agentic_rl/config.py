@@ -33,6 +33,7 @@ from agentic_rl.exact_ig.target_schema import (
     TARGET_TOKENIZATION_POLICY,
 )
 from agentic_rl.topology import TopologyError, TopologyPlan, materialize_topology
+from agentic_rl.retriever.policy import validate_retriever_policy
 from agentic_rl.policy.strict_onpolicy_loss import CLIPPING_MODE, DAPO_TOKEN_CLIPPING_MODE
 from agentic_rl.runtime.resource_plan import (
     RuntimeResourcePlanError,
@@ -330,6 +331,44 @@ def load_config(path: str | Path = DEFAULT_CONFIG) -> dict[str, Any]:
     materialize_topology(config)
     validate_config(config)
     return config
+
+
+def load_retriever_launch_config(path: str | Path) -> dict[str, Any]:
+    """Resolve retrieval from a recipe for data generation before RL assets exist."""
+    composed = _load_config_tree(Path(path))
+    runtime = composed["runtime"]
+    config = _expand_environment({
+        "paths": {
+            key: composed["paths"][key]
+            for key in ("retriever_python", "runtime_root")
+        },
+        "retriever": composed["retriever"],
+        "runtime": {
+            "retriever": runtime["retriever"],
+            "environment": {"retriever": runtime["environment"]["retriever"]},
+        },
+    })
+    _require_paths(config, ("retriever_python",))
+    _validate_retriever_assets(config["retriever"])
+    return config
+
+
+def _validate_retriever_assets(retriever: Mapping[str, Any]) -> None:
+    try:
+        validate_retriever_policy(retriever)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
+    for key in (
+        "server_source",
+        "server_config_source",
+        "corpus_path",
+        "bm25_index_path",
+        "dense_index_path",
+        "dense_encoder_path",
+    ):
+        raw = retriever.get(key)
+        if not raw or not Path(str(raw)).exists():
+            raise ConfigError(f"Retriever asset does not exist: retriever.{key}={raw}")
 
 
 def _require_equal(actual: Any, expected: Any, field: str) -> None:
@@ -1613,17 +1652,7 @@ def validate_algorithm_contract(config: Mapping[str, Any]) -> None:
             [],
             "pilot.evaluations",
         )
-    for key in (
-        "server_source",
-        "server_config_source",
-        "corpus_path",
-        "bm25_index_path",
-        "dense_index_path",
-        "dense_encoder_path",
-    ):
-        raw = retriever.get(key)
-        if not raw or not Path(str(raw)).exists():
-            raise ConfigError(f"Retriever asset does not exist: retriever.{key}={raw}")
+    _validate_retriever_assets(retriever)
 
 
 def main() -> None:

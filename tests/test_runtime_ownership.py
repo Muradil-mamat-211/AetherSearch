@@ -269,7 +269,7 @@ def _retriever_command_config(tmp_path: Path) -> dict:
         "top_k": 3,
         "bm25_top_n": 20,
         "dense_top_n": 20,
-        "fusion_alpha": 0.5,
+        "rrf_k": 60.0,
     }
     config["runtime"]["retriever"] = {
         "query_max_length": 256,
@@ -304,6 +304,10 @@ def _argument(command: tuple[str, ...], flag: str) -> str:
 def test_retriever_command_follows_complete_runtime_options(tmp_path: Path) -> None:
     config = _retriever_command_config(tmp_path)
     command = build_retriever_command(config)
+    assert _argument(command, "--rrf-k") == "60.0"
+    assert _argument(command, "--bm25-topn") == "20"
+    assert _argument(command, "--dense-topn") == "20"
+    assert _argument(command, "--topk") == "3"
     assert _argument(command, "--query-max-length") == "256"
     assert _argument(command, "--dense-query-batch-size") == "64"
     assert _argument(command, "--bm25-workers") == "16"
@@ -494,7 +498,7 @@ def _write_pure_runtime_composition(tmp_path: Path) -> Path:
                 ROOT / "runtime_assets/retriever/hybrid_retrieval_server.py"
             ),
             "server_config_source": str(
-                ROOT / "runtime_assets/retriever/retriever.yaml"
+                ROOT / "runtime_assets/retriever/retriever_rrf_v1.yaml"
             ),
             "corpus_path": str(corpus),
             "bm25_index_path": str(bm25_index),

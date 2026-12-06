@@ -5,6 +5,8 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
+from .policy import expected_retriever_health
+
 
 @dataclass(frozen=True)
 class RetrieverHealth:
@@ -19,12 +21,21 @@ class RetrieverHealth:
     def assert_expected(self) -> None:
         if not self.ready:
             raise RuntimeError("Retriever health endpoint is not ready")
+        for key, expected in expected_retriever_health().items():
+            if self.raw.get(key) != expected:
+                raise RuntimeError(
+                    f"Retriever health {key} must be {expected!r}, got {self.raw.get(key)!r}"
+                )
         if not self.faiss_gpu_enabled:
             raise RuntimeError("FAISS GPU index is required")
         if self.index_type != "GpuIndexFlatIP":
             raise RuntimeError(
                 f"Expected GpuIndexFlatIP, received {self.index_type}"
             )
+        if self.raw.get("encoder_dtype") != "float16":
+            raise RuntimeError("Retriever encoder_dtype must be 'float16'")
+        if self.raw.get("faiss_gpu_use_fp16") is not True:
+            raise RuntimeError("Retriever faiss_gpu_use_fp16 must be true")
         if self.corpus_passages != self.index_ntotal:
             raise RuntimeError("Retriever corpus and dense index row counts differ")
 

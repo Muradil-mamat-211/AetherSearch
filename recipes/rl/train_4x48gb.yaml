@@ -34,7 +34,7 @@ exact_ig:
 
 retriever:
   server_source: ${AETHERSEARCH_PROJECT_ROOT}/runtime_assets/retriever/hybrid_retrieval_server.py
-  server_config_source: ${AETHERSEARCH_PROJECT_ROOT}/runtime_assets/retriever/retriever.yaml
+  server_config_source: ${AETHERSEARCH_PROJECT_ROOT}/runtime_assets/retriever/retriever_rrf_v1.yaml
   corpus_path: ${AETHERSEARCH_CORPUS_PATH}
   bm25_index_path: ${AETHERSEARCH_BM25_INDEX_PATH}
   dense_index_path: ${AETHERSEARCH_DENSE_INDEX_PATH}

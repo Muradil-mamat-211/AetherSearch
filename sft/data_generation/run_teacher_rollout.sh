@@ -2,9 +2,10 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+source "$repo_root/scripts/bootstrap_env.sh"
 export AETHERSEARCH_SFT_WORKSPACE="$(cd "${AETHERSEARCH_SFT_WORKSPACE:-$repo_root}" && pwd -P)"
 runner="$repo_root/sft/data_generation/search_sft_teacher/deepseek_rollout.py"
-python_bin="${PYTHON_BIN:-$AETHERSEARCH_SFT_WORKSPACE/envs/retriever/bin/python}"
+python_bin="${PYTHON_BIN:-${AETHERSEARCH_RETRIEVER_PYTHON:-$AETHERSEARCH_SFT_WORKSPACE/envs/retriever/bin/python}}"
 questions_file="${QUESTIONS_FILE:-}"
 db_file="${DB_FILE:-$repo_root/logs/search_sft_teacher/deepseek_flat_v22.sqlite}"
 

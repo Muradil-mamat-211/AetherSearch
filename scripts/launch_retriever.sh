@@ -4,8 +4,13 @@ set -euo pipefail
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${PROJECT_ROOT}/scripts/bootstrap_env.sh"
 
+RETRIEVER_ONLY=0
+if [[ "${1:-}" == "--retriever-only" ]]; then
+  RETRIEVER_ONLY=1
+  shift
+fi
 if [[ "$#" -lt 1 || "$#" -gt 2 ]]; then
-  printf 'Usage: launch_retriever.sh CONFIG [RUN_DIR]\n' >&2
+  printf 'Usage: launch_retriever.sh [--retriever-only] CONFIG [RUN_DIR]\n' >&2
   exit 2
 fi
 
@@ -14,12 +19,13 @@ RUN_DIR="${2:-}"
 test -f "${CONFIG}"
 
 mapfile -d '' -t RESOLVED < <(
-  "${RL_PYTHON}" - "${CONFIG}" "${RUN_DIR}" <<'PY'
+  "${RL_PYTHON}" - "${CONFIG}" "${RUN_DIR}" "${RETRIEVER_ONLY}" <<'PY'
 import sys
-from agentic_rl.config import load_config
+from agentic_rl.config import load_config, load_retriever_launch_config
 from agentic_rl.runtime.retriever_command import build_retriever_command
 
-config = load_config(sys.argv[1])
+load = load_retriever_launch_config if sys.argv[3] == "1" else load_config
+config = load(sys.argv[1])
 log_root = sys.argv[2] or config["paths"]["runtime_root"]
 print(config["paths"]["runtime_root"], end="\0")
 for value in build_retriever_command(config, log_root=log_root):
@@ -42,12 +48,13 @@ test -f "${SERVER}"
 mkdir -p "${LOG_ROOT}/logs"
 
 mapfile -d '' -t RETRIEVER_ENV_ASSIGNMENTS < <(
-  "${RL_PYTHON}" - "${CONFIG}" <<'PY'
+  "${RL_PYTHON}" - "${CONFIG}" "${RETRIEVER_ONLY}" <<'PY'
 import sys
-from agentic_rl.config import load_config
+from agentic_rl.config import load_config, load_retriever_launch_config
 from agentic_rl.runtime.environment import runtime_retriever_environment
 
-config = load_config(sys.argv[1])
+load = load_retriever_launch_config if sys.argv[2] == "1" else load_config
+config = load(sys.argv[1])
 for key, value in runtime_retriever_environment(config).items():
     print(f"{key}={value}", end="\0")
 PY

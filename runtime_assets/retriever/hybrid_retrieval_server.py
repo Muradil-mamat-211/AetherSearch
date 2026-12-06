@@ -17,12 +17,14 @@ import torch
 import faiss
 import numpy as np
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from transformers import AutoModel, AutoTokenizer
 
+from agentic_rl.retriever.policy import load_retriever_policy
 
 LOGGER = logging.getLogger("hybrid_retriever")
+Document = Dict[str, str | int | None]
 
 
 def _release_clean_file_cache(path: str | Path) -> dict[str, int | bool]:
@@ -65,16 +67,6 @@ def setup_logging(path: str):
     )
 
 
-def minmax(scores: List[float]) -> List[float]:
-    if not scores:
-        return []
-    lo = min(scores)
-    hi = max(scores)
-    if hi - lo < 1e-12:
-        return [1.0 for _ in scores]
-    return [(s - lo) / (hi - lo) for s in scores]
-
-
 def cuda_usable() -> bool:
     if not torch.cuda.is_available():
         return False
@@ -98,6 +90,7 @@ class DenseEncoder:
         self.model.to(self.device)
         if use_fp16 and self.device.type == "cuda":
             self.model.half()
+        self.dtype = str(next(self.model.parameters()).dtype).removeprefix("torch.")
 
     @torch.no_grad()
     def encode(self, queries: List[str]) -> np.ndarray:
@@ -124,14 +117,14 @@ class RetrievalRequest:
     topk: Optional[int]
     mode: str
     completed: threading.Event = field(default_factory=threading.Event)
-    result: Optional[Tuple[List[List[Dict[str, str]]], List[List[float]]]] = None
+    result: Optional[Tuple[List[List[Document]], List[List[float]]]] = None
     error: Optional[BaseException] = None
 
 
 class HybridRetriever:
     def __init__(self, args):
         self.topk = args.topk
-        self.alpha = args.alpha
+        self.rrf_k = args.rrf_k
         self.bm25_topn = args.bm25_topn
         self.dense_topn = args.dense_topn
         self.dense_query_batch_size = max(1, int(args.dense_query_batch_size))
@@ -158,11 +151,13 @@ class HybridRetriever:
 
         self.dense_index = faiss.read_index(args.dense_index_path)
         self.faiss_gpu_enabled = False
+        self.faiss_gpu_use_fp16 = False
         if args.faiss_gpu:
             try:
                 if args.faiss_gpu_stream_flat:
                     self.dense_index = self._stream_flat_index_to_gpu(args)
                     self.faiss_gpu_enabled = True
+                    self.faiss_gpu_use_fp16 = bool(args.faiss_gpu_use_fp16)
                     LOGGER.info("Dense FAISS flat index streamed to GPU as %s", type(self.dense_index).__name__)
                 else:
                     cpu_index_type = type(self.dense_index).__name__
@@ -175,6 +170,7 @@ class HybridRetriever:
                         raise RuntimeError(f"FAISS returned unchanged CPU index type {converted_type}")
                     self.dense_index = converted
                     self.faiss_gpu_enabled = True
+                    self.faiss_gpu_use_fp16 = bool(co.useFloat16)
                     LOGGER.info("Dense FAISS index moved to GPU as %s", converted_type)
             except Exception as exc:
                 LOGGER.warning("Dense FAISS GPU index unavailable; falling back to CPU FAISS. error=%s", repr(exc))
@@ -292,7 +288,9 @@ class HybridRetriever:
             raise RuntimeError(f"GPU index row mismatch: {gpu_index.ntotal} != {ntotal}")
         return gpu_index
 
-    def _doc_from_corpus_idx(self, idx: int) -> Dict[str, str]:
+    def _doc_from_corpus_idx(self, idx: int) -> Document:
+        if not 0 <= idx < len(self.corpus):
+            raise IndexError(f"Invalid FAISS corpus row: {idx}")
         row = self.corpus[int(idx)]
         contents = row.get("contents") or row.get("text") or ""
         return {
@@ -302,16 +300,23 @@ class HybridRetriever:
             "text": "\n".join(contents.split("\n")[1:]) if contents else "",
         }
 
-    def _doc_from_bm25_hit(self, hit) -> Dict[str, str]:
+    def _doc_from_corpus_id(self, doc_id: str) -> Document:
+        # Wiki-18 passage IDs are sequential and begin at 1, while FAISS row
+        # offsets begin at 0. Check the resolved ID before using the passage.
+        first_id = int(self.corpus[0]["id"])
+        document = self._doc_from_corpus_idx(int(doc_id) - first_id)
+        if document["id"] != doc_id:
+            raise ValueError(f"Wiki-18 passage identity mismatch for {doc_id}")
+        return document
+
+    def _doc_from_bm25_hit(self, hit) -> Document:
         raw = self.bm25.doc(hit.docid).raw()
         if raw:
             payload = json.loads(raw)
             contents = payload.get("contents", "")
             doc_id = str(payload.get("id", hit.docid))
         else:
-            row = self.corpus[int(hit.docid)]
-            contents = row.get("contents", "")
-            doc_id = str(row.get("id", hit.docid))
+            return self._doc_from_corpus_id(str(hit.docid))
         return {
             "id": doc_id,
             "contents": contents,
@@ -322,7 +327,7 @@ class HybridRetriever:
     def _bm25_search_one(
         self,
         query: str,
-    ) -> Tuple[List[Dict[str, str]], List[float]]:
+    ) -> Tuple[List[Document], List[float]]:
         bm25_hits = self.bm25.search(query, self.bm25_topn)
         bm25_docs = [self._doc_from_bm25_hit(hit) for hit in bm25_hits]
         bm25_scores = [float(hit.score) for hit in bm25_hits]
@@ -331,8 +336,8 @@ class HybridRetriever:
     def _dense_search_many(
         self,
         queries: List[str],
-    ) -> List[Tuple[List[Dict[str, str]], List[float]]]:
-        results: List[Tuple[List[Dict[str, str]], List[float]]] = []
+    ) -> List[Tuple[List[Document], List[float]]]:
+        results: List[Tuple[List[Document], List[float]]] = []
         for start in range(0, len(queries), self.dense_query_batch_size):
             chunk = queries[start : start + self.dense_query_batch_size]
             emb = self.encoder.encode(chunk)
@@ -341,23 +346,26 @@ class HybridRetriever:
                 self.dense_topn,
             )
             for row in range(len(chunk)):
-                dense_idxs = [int(value) for value in dense_idxs_arr[row].tolist()]
-                dense_scores = [
-                    float(value) for value in dense_scores_arr[row].tolist()
-                ]
-                dense_docs = [
-                    self._doc_from_corpus_idx(index) for index in dense_idxs
-                ]
+                dense_docs = []
+                dense_scores = []
+                for index, score in zip(
+                    dense_idxs_arr[row].tolist(), dense_scores_arr[row].tolist(), strict=True
+                ):
+                    # FAISS pads short results with -1. Corpus indexing would
+                    # otherwise treat it as the final passage.
+                    if 0 <= index < len(self.corpus):
+                        dense_docs.append(self._doc_from_corpus_idx(index))
+                        dense_scores.append(float(score))
                 results.append((dense_docs, dense_scores))
         return results
 
     def _fuse_one(
         self,
-        dense_result: Tuple[List[Dict[str, str]], List[float]],
-        bm25_result: Tuple[List[Dict[str, str]], List[float]],
+        dense_result: Tuple[List[Document], List[float]],
+        bm25_result: Tuple[List[Document], List[float]],
         topk: int,
         mode: str,
-    ) -> Tuple[List[Dict[str, str]], List[float]]:
+    ) -> Tuple[List[Document], List[float]]:
         dense_docs, dense_scores = dense_result
         bm25_docs, bm25_scores = bm25_result
 
@@ -368,52 +376,40 @@ class HybridRetriever:
         if mode != "hybrid":
             raise ValueError(f"Unsupported retrieval mode: {mode}")
 
-        combined: Dict[str, Dict[str, object]] = {}
-        for doc, score in zip(dense_docs, minmax(dense_scores)):
-            doc_id = str(doc.get("id"))
-            combined.setdefault(
-                doc_id,
-                {"document": doc, "dense": 0.0, "bm25": 0.0},
-            )
-            combined[doc_id]["dense"] = max(
-                float(combined[doc_id]["dense"]),
-                score,
-            )
-        for doc, score in zip(bm25_docs, minmax(bm25_scores)):
-            doc_id = str(doc.get("id"))
-            combined.setdefault(
-                doc_id,
-                {"document": doc, "dense": 0.0, "bm25": 0.0},
-            )
-            combined[doc_id]["bm25"] = max(
-                float(combined[doc_id]["bm25"]),
-                score,
-            )
+        documents: Dict[str, Document] = {}
+        scores: Dict[str, float] = {}
+        ranks: Dict[str, Dict[str, int]] = {}
+        for branch, candidates in (("bm25_rank", bm25_docs), ("dense_rank", dense_docs)):
+            for rank, doc in enumerate(candidates, start=1):
+                doc_id = str(doc["id"])
+                branch_ranks = ranks.setdefault(doc_id, {})
+                if branch in branch_ranks:
+                    continue
+                branch_ranks[branch] = rank
+                documents.setdefault(doc_id, dict(doc, id=doc_id))
+                rrf_score = scores.get(doc_id, 0.0)
+                rrf_score += 1.0 / (self.rrf_k + rank)
+                scores[doc_id] = rrf_score
 
-        ranked = []
-        for item in combined.values():
-            score = self.alpha * float(item["dense"]) + (
-                1.0 - self.alpha
-            ) * float(item["bm25"])
-            ranked.append((item["document"], score))
-        ranked.sort(key=lambda value: value[1], reverse=True)
-        docs = [doc for doc, _ in ranked[:topk]]
-        scores = [score for _, score in ranked[:topk]]
-        return docs, scores
+        ranked = sorted(scores, key=lambda doc_id: (-scores[doc_id], doc_id))[:topk]
+        return (
+            [dict(documents[doc_id], **ranks[doc_id]) for doc_id in ranked],
+            [scores[doc_id] for doc_id in ranked],
+        )
 
     def _batch_search_impl(
         self,
         queries: List[str],
         topk: Optional[int] = None,
         mode: str = "hybrid",
-    ) -> Tuple[List[List[Dict[str, str]]], List[List[float]]]:
+    ) -> Tuple[List[List[Document]], List[List[float]]]:
         topk = topk or self.topk
         if mode not in {"hybrid", "dense", "sparse"}:
             raise ValueError(f"Unsupported retrieval mode: {mode}")
         if not queries:
             return [], []
 
-        empty_result: Tuple[List[Dict[str, str]], List[float]] = ([], [])
+        empty_result: Tuple[List[Document], List[float]] = ([], [])
         bm25_futures = []
         if mode in {"hybrid", "sparse"}:
             bm25_futures = [
@@ -447,7 +443,7 @@ class HybridRetriever:
         query: str,
         topk: Optional[int] = None,
         mode: str = "hybrid",
-    ) -> Tuple[List[Dict[str, str]], List[float]]:
+    ) -> Tuple[List[Document], List[float]]:
         docs, scores = self.batch_search([query], topk, mode=mode)
         return docs[0], scores[0]
 
@@ -583,6 +579,8 @@ class HybridRetriever:
         topk: Optional[int] = None,
         mode: str = "hybrid",
     ):
+        if mode == "hybrid" and topk not in (None, self.topk):
+            raise ValueError(f"Hybrid retrieval requires topk={self.topk}")
         if not queries:
             return [], []
         if self._closed:
@@ -630,14 +628,30 @@ retriever: Optional[HybridRetriever] = None
 
 
 @app.post("/retrieve")
-def retrieve_endpoint(request: QueryRequest):
-    docs, scores = retriever.batch_search(
-        request.queries,
-        request.topk,
-        mode=request.mode,
-    )
+def retrieve_endpoint(request: QueryRequest, include_ranks: bool = False):
+    if retriever is None:
+        raise HTTPException(status_code=503, detail="Retriever is not ready")
+    try:
+        docs, scores = retriever.batch_search(
+            request.queries,
+            request.topk,
+            mode=request.mode,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     result = []
     for doc_list, score_list in zip(docs, scores):
+        if request.mode == "hybrid":
+            if include_ranks:
+                for doc in doc_list:
+                    canonical = retriever._doc_from_corpus_id(str(doc["id"]))
+                    if doc["contents"] != canonical["contents"]:
+                        raise HTTPException(status_code=500, detail="Retrieval passage does not match Wiki-18")
+            else:
+                doc_list = [
+                    {key: value for key, value in doc.items() if key not in {"bm25_rank", "dense_rank"}}
+                    for doc in doc_list
+                ]
         if request.return_scores:
             result.append([{"document": doc, "score": score} for doc, score in zip(doc_list, score_list)])
         else:
@@ -656,7 +670,12 @@ def health_endpoint():
         "embedding_dimension": int(retriever.dense_index.d),
         "index_type": type(retriever.dense_index).__name__,
         "faiss_gpu_enabled": bool(retriever.faiss_gpu_enabled),
-        "fusion_alpha": float(retriever.alpha),
+        "faiss_gpu_use_fp16": retriever.faiss_gpu_use_fp16,
+        "encoder_dtype": retriever.encoder.dtype,
+        "fusion_method": "rrf",
+        "rrf_k": float(retriever.rrf_k),
+        "bm25_topn": int(retriever.bm25_topn),
+        "dense_topn": int(retriever.dense_topn),
         "topk": int(retriever.topk),
         "batching": retriever.batching_stats(),
     }
@@ -669,16 +688,17 @@ def shutdown_retriever():
 
 
 def main():
+    policy = load_retriever_policy()
     parser = argparse.ArgumentParser()
     parser.add_argument("--bm25-index-path", required=True)
     parser.add_argument("--dense-index-path", required=True)
     parser.add_argument("--corpus-path", required=True)
     parser.add_argument("--retriever-name", default="e5")
     parser.add_argument("--retriever-model", required=True)
-    parser.add_argument("--topk", type=int, default=3)
-    parser.add_argument("--bm25-topn", type=int, default=20)
-    parser.add_argument("--dense-topn", type=int, default=20)
-    parser.add_argument("--alpha", type=float, default=0.5)
+    parser.add_argument("--topk", type=int, choices=[policy["top_k"]], default=policy["top_k"])
+    parser.add_argument("--bm25-topn", type=int, choices=[policy["bm25_top_n"]], default=policy["bm25_top_n"])
+    parser.add_argument("--dense-topn", type=int, choices=[policy["dense_top_n"]], default=policy["dense_top_n"])
+    parser.add_argument("--rrf-k", type=float, choices=[policy["rrf_k"]], default=policy["rrf_k"])
     parser.add_argument("--query-max-length", type=int, default=256)
     parser.add_argument("--dense-query-batch-size", type=int, default=64)
     parser.add_argument("--bm25-workers", type=int, default=16)

@@ -109,6 +109,34 @@ failure categories, unresolved judgments, and a sample of accepted pairs.
 Evaluation examples define the taxonomy; separate training questions supply
 the DPO pairs.
 
+The `dpo/scripts/build_preference_pairs.py` runner uses the
+[shared AetherSearch retriever](../runtime_assets/retriever/README.md)
+throughout the initial rollouts, resampling, and teacher repairs. Start the
+retriever in a separate terminal with the project environment configured.
+
+```bash
+bash scripts/launch_retriever.sh --retriever-only recipes/rl/train_5x48gb.yaml
+```
+
+Run the builder from the repository root in the vLLM environment.
+
+```bash
+PYTHONPATH=src python dpo/scripts/build_preference_pairs.py \
+  --candidates /path/to/verified_candidates.jsonl \
+  --taxonomy /path/to/reviewed_taxonomy.json \
+  --exclude-sft /path/to/sft.jsonl \
+  --exclude-eval /path/to/eval.jsonl \
+  --exclude-rl /path/to/rl_train.parquet \
+  --sft-model /path/to/frozen_sft_checkpoint \
+  --retriever-revision wiki18-rrf-v1 \
+  --output-dir /path/to/dpo_construction
+```
+
+The builder defaults to the shared service URL. `--retriever-url` accepts
+another instance of the same service. The builder checks the RRF policy
+before loading the rollout model and records the Top 20 / Top 20 candidates,
+`k=60`, and final Top 3 in its construction manifest.
+
 ### 1. Isolate the question pool and freeze the construction settings
 
 Sample 5,000 candidate questions, stratified by eligible source, from QA

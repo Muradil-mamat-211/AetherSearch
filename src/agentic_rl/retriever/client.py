@@ -215,7 +215,7 @@ class AsyncHybridRetrieverClient:
                     break
                 try:
                     item = await asyncio.wait_for(self._queue.get(), timeout=remaining)
-                except TimeoutError:
+                except asyncio.TimeoutError:
                     break
                 if item is None:
                     self._queue.task_done()

@@ -106,5 +106,5 @@ assets:
       revision: f52bf8ec8c7124536f0efb74aca902b2995e5bcd
   retriever_config:
     kind: file
-    path: ${AETHERSEARCH_PROJECT_ROOT}/runtime_assets/retriever/retriever.yaml
-    sha256: 151c3d85d30ca52b68a98b74ae86f5bbf99dc9c16c48e71b7474e40584190c22
+    path: ${AETHERSEARCH_PROJECT_ROOT}/runtime_assets/retriever/retriever_rrf_v1.yaml
+    sha256: 480266016ed3cda3cb6f3f4e6ccb918b38a6c70ccd66e4f24b3c1e896a970651

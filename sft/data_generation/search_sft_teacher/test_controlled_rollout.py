@@ -115,7 +115,7 @@ class ControlledRolloutTests(unittest.TestCase):
             questions.write_text(json.dumps(self.row) + "\n", encoding="utf-8")
             args = Namespace(model="test-teacher", questions=questions, db=root / "pilot.sqlite", max_examples=1, max_searches=2)
             fake_client = FakeClient()
-            with patch("controlled_rollout.resource_status", return_value={"ready": True}), patch("controlled_rollout.ResponsesClient", return_value=fake_client), patch("hybrid_retriever_v1.HybridRetrieverV1", return_value=FakeRetriever()), patch.dict("controlled_rollout.os.environ", {"OPENAI_API_KEY": "test-key"}):
+            with patch("controlled_rollout.resource_status", return_value={"ready": True}), patch("controlled_rollout.ResponsesClient", return_value=fake_client), patch("controlled_rollout.VerifiedHybridRetriever", return_value=FakeRetriever()), patch.dict("controlled_rollout.os.environ", {"OPENAI_API_KEY": "test-key"}):
                 run(args)
                 run(args)
                 self.assertEqual(len(fake_client.calls), 2)

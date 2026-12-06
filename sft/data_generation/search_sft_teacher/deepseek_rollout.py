@@ -10,10 +10,8 @@ import hashlib
 import json
 import math
 import os
-import signal
 import sqlite3
 import sys
-import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from collections import Counter, defaultdict
@@ -21,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-from controlled_rollout import (BM25_DB, CONTINUATION_POLICY_VERSION, CORPUS, DEEPSEEK_GENERATOR_VERSION, DENSE_URL, E5_MODEL, FAISS_INDEX,
+from controlled_rollout import (BM25_INDEX, CONTINUATION_POLICY_VERSION, CORPUS, DEEPSEEK_GENERATOR_VERSION, E5_MODEL, FAISS_INDEX,
                                 FINAL_SUMMARY_POLICY_VERSION,
                                 INSTRUCTIONS, PROMPT, PROMPT_VERSION, QUERY_POLICY_VERSION, SEARCH_ACTION_SOURCE, SEARCH_EXTRACTION_POLICY, TOOL,
                                 Rejected, asset_signature, parse_action, resource_status, rollout, response_items)
@@ -31,83 +29,18 @@ from deepseek_client import (API_URL, DEFAULT_MAX_CUMULATIVE_REASONING_TOKENS,
                              APIError, DeepSeekClient, SharedRequestBudget)
 from batched_retriever import BatchedRetrieverCoordinator
 from deepseek_key import KeyFileError, load_key_file
+from hybrid_retriever_v1 import (
+    POLICY, RETRIEVAL_DEADLINE_SECONDS, RETRIEVE_URL, VerifiedHybridRetriever,
+    retrieval_deadline, retrieval_run_settings,
+)
 from published_sft_format import MAX_FULL_TRAJECTORY_TOKENS, PUBLIC_FORMAT_VERSION, public_record
 from validate_teacher_rollout import validate_record
 from token_budget import MAX_SEARCH_TURNS, student_budget
 
 
 VERSION = DEEPSEEK_GENERATOR_VERSION
-SCHEMA = "deepseek_teacher_checkpoint_v22_faiss_flat"
-RETRIEVAL_DEADLINE_SECONDS = 120
+SCHEMA = "deepseek_teacher_checkpoint_v23_shared_rrf"
 DEFAULT_PUBLIC_ID_START = 500001
-
-
-@contextlib.contextmanager
-def retrieval_deadline(seconds: float = RETRIEVAL_DEADLINE_SECONDS) -> Iterator[None]:
-    """Bound the complete synchronous retrieval, including a slow HTTP body."""
-    if threading.current_thread() is not threading.main_thread() or signal.getitimer(signal.ITIMER_REAL) != (0.0, 0.0):
-        raise RuntimeError("retrieval_deadline_requires_main_thread_without_existing_timer")
-    previous = signal.getsignal(signal.SIGALRM)
-
-    def expired(signum: int, frame: Any) -> None:
-        raise TimeoutError("retrieval_deadline_exceeded")
-
-    signal.signal(signal.SIGALRM, expired)
-    try:
-        signal.setitimer(signal.ITIMER_REAL, seconds)
-        yield
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous)
-
-
-def dense_command_matches(argv: list[str], cwd: Path) -> bool:
-    """Only accept the official dense server bound to this FlatIP asset."""
-    if not any(arg.endswith("search_r1/search/retrieval_server.py") for arg in argv):
-        return False
-    parser = argparse.ArgumentParser(add_help=False, exit_on_error=False)
-    for flag in ("index_path", "corpus_path", "retriever_model", "retriever_name"):
-        parser.add_argument("--" + flag)
-    parser.add_argument("--faiss_gpu", action="store_true")
-    try:
-        config, _ = parser.parse_known_args(argv[1:])
-    except (argparse.ArgumentError, ValueError):
-        return False
-    def resolve(value: str | None) -> Path | None:
-        return (cwd / value).resolve() if value else None
-    return (config.retriever_name == "e5" and config.faiss_gpu
-            and resolve(config.index_path) == FAISS_INDEX
-            and resolve(config.corpus_path) == CORPUS.resolve()
-            and resolve(config.retriever_model) == E5_MODEL.resolve())
-
-
-def dense_process_verified() -> bool:
-    """Check the process owning port 8000, not just an unrelated open TCP port."""
-    inodes: set[str] = set()
-    for name in ("tcp", "tcp6"):
-        try:
-            for line in Path("/proc/net", name).read_text().splitlines()[1:]:
-                fields = line.split()
-                if fields[3] == "0A" and fields[1].rsplit(":", 1)[1] == "1F40":
-                    inodes.add(fields[9])
-        except (OSError, IndexError):
-            continue
-    if not inodes:
-        return False
-    for proc in Path("/proc").iterdir():
-        if not proc.name.isdigit():
-            continue
-        try:
-            owns_port = any(os.readlink(fd) in {"socket:[" + inode + "]" for inode in inodes} for fd in (proc / "fd").iterdir())
-            if not owns_port:
-                continue
-            argv = (proc / "cmdline").read_bytes().decode("utf-8", "replace").split("\0")
-            cwd = (proc / "cwd").resolve()
-            if dense_command_matches(argv, cwd):
-                return True
-        except (OSError, argparse.ArgumentError, ValueError):
-            continue
-    return False
 
 
 def doctor() -> dict[str, Any]:
@@ -121,7 +54,6 @@ def doctor() -> dict[str, Any]:
     status["e5_config"] = (E5_MODEL / "config.json").is_file()
     status["e5_tokenizer"] = any((E5_MODEL / name).is_file() for name in ("tokenizer.json", "tokenizer_config.json"))
     status["e5_weights"] = any((E5_MODEL / name).is_file() for name in ("model.safetensors", "pytorch_model.bin", "model.safetensors.index.json"))
-    status["dense_process_config_verified"] = dense_process_verified()
     try:
         student_budget()
         status["student_tokenizer_ready"] = True
@@ -130,7 +62,7 @@ def doctor() -> dict[str, Any]:
     probe_error = None
     status["hybrid_retrieval_probe"] = False
     rag_checks = ("uncompressed_wiki18_corpus", "bm25_index", "faiss_flat_index", "e5_model",
-                  "retriever_env", "dense_server_listening", "dense_process_config_verified",
+                  "retriever_env", "retriever_service_verified",
                   "e5_config", "e5_tokenizer", "e5_weights")
     if all(status.get(name) for name in rag_checks):
         try:
@@ -139,110 +71,12 @@ def doctor() -> dict[str, Any]:
         except Exception as exc:
             probe_error = f"{type(exc).__name__}: {str(exc)[:200]}"
     return {"ready": all(status.values()), "checks": status, "api_called": False,
-            "dense_url": DENSE_URL, "retriever_probe_error": probe_error,
+            "retriever_url": RETRIEVE_URL, "retriever_probe_error": probe_error,
             "training_data_created": False,
             "tool_policy": {"version": TOOL_POLICY_VERSION, "api_endpoint": API_URL,
                             "strict_requested": True, "allowed_tools": ["retrieve"],
                             "search_policy": "adaptive", "retrieval_deadline_seconds": RETRIEVAL_DEADLINE_SECONDS,
                             "os_network_isolation": "not_verified", "provider_internal_network": "not_auditable"}}
-
-
-class CheckedDenseBranch:
-    """Verify dense passage identity against the corpus-backed BM25 document table."""
-
-    def __init__(self, branch: Any, connection: sqlite3.Connection):
-        self.branch, self.connection = branch, connection
-
-    def search(self, query: str, topn: int) -> list[dict[str, Any]]:
-        docs = self.branch.search(query, topn)
-        self._check(docs, topn)
-        return docs
-
-    def search_batch(self, queries: list[str], topn: int) -> list[list[dict[str, Any]]]:
-        batches = self.branch.search_batch(queries, topn)
-        if len(batches) != len(queries):
-            raise RuntimeError("dense_batch_result_count_invalid")
-        for docs in batches:
-            self._check(docs, topn)
-        return batches
-
-    def _check(self, docs: list[dict[str, Any]], topn: int) -> None:
-        if len(docs) != topn or len({doc["doc_id"] for doc in docs}) != topn:
-            raise RuntimeError("dense_candidate_count_or_identity_invalid")
-        for doc in docs:
-            row = self.connection.execute("SELECT title, text FROM docs WHERE doc_id=?", (doc["doc_id"],)).fetchone()
-            if row is None or tuple(row) != (doc["title"], doc["text"]):
-                raise RuntimeError("dense_passage_does_not_match_wiki18")
-
-
-class CheckedBM25Branch:
-    def __init__(self, branch: Any):
-        self.branch, self.conn = branch, branch.conn
-
-    def search(self, query: str, topn: int) -> list[dict[str, Any]]:
-        docs = self.branch.search(query, topn)
-        if len(docs) != topn or len({doc["doc_id"] for doc in docs}) != topn:
-            raise RuntimeError("bm25_candidate_count_or_identity_invalid")
-        return docs
-
-    def close(self) -> None:
-        self.branch.close()
-
-
-class VerifiedHybridRetriever:
-    def __init__(self):
-        from hybrid_retriever_v1 import HybridRetrieverV1
-        self.hybrid = HybridRetrieverV1(auto_build_bm25=False, dense_url=DENSE_URL,
-                                        candidate_topn=20, rrf_k=60, log_path=None, restricted_dense=True)
-        self.hybrid.bm25 = CheckedBM25Branch(self.hybrid.bm25)
-        self.original_dense = self.hybrid.dense
-        self.hybrid.dense = CheckedDenseBranch(self.original_dense, self.hybrid.bm25.conn)
-        self.trace: list[dict[str, Any]] = []
-
-    def retrieve(self, query: str, topk: int) -> Any:
-        if topk != 3:
-            raise ValueError("restricted_retriever_topk_must_be_three")
-        with retrieval_deadline():
-            return self._retrieve(query, topk)
-
-    def _retrieve(self, query: str, topk: int) -> Any:
-        from hybrid_retriever_v1 import docs_to_jsonable, format_information
-        started = time.perf_counter()
-        docs = self.hybrid.retrieve(query, topk)
-        self._check_docs(docs)
-        self.trace.append({"query": query, "documents": docs_to_jsonable(docs),
-                           "information": format_information(docs), "seconds": time.perf_counter() - started})
-        return docs
-
-    def retrieve_batch(self, queries: list[str], topk: int) -> list[Any]:
-        if topk != 3 or not 1 <= len(queries) <= 8:
-            raise ValueError("restricted_retriever_batch_invalid")
-        if len(queries) == 1:
-            return [self.retrieve(queries[0], topk)]
-        with retrieval_deadline():
-            started = time.perf_counter()
-            batches = self.hybrid.retrieve_batch(queries, topk)
-            if len(batches) != len(queries):
-                raise RuntimeError("hybrid_batch_result_count_invalid")
-            from hybrid_retriever_v1 import docs_to_jsonable, format_information
-            for query, docs in zip(queries, batches, strict=True):
-                self._check_docs(docs)
-                self.trace.append({"query": query, "documents": docs_to_jsonable(docs),
-                                   "information": format_information(docs), "seconds": time.perf_counter() - started})
-            return batches
-
-    def _check_docs(self, docs: Any) -> None:
-        for doc in docs:
-            ranks = [r for r in (doc.bm25_rank, doc.dense_rank) if r is not None]
-            if not ranks or not math.isclose(doc.rrf_score, sum(1 / (60 + rank) for rank in ranks), rel_tol=1e-9):
-                raise RuntimeError("rrf_score_invalid")
-            row = self.hybrid.bm25.conn.execute("SELECT title, text FROM docs WHERE doc_id=?", (doc.doc_id,)).fetchone()
-            if row is None or tuple(row) != (doc.title, doc.text):
-                raise RuntimeError("fused_passage_does_not_match_wiki18")
-
-    def close(self) -> None:
-        self.original_dense.session.close()
-        self.hybrid.close()
 
 
 class LazyHybridRetriever:
@@ -275,7 +109,7 @@ def probe_hybrid_retriever() -> None:
     """Exercise both real branches and their provenance checks before paid API calls."""
     backend = VerifiedHybridRetriever()
     try:
-        docs = backend.retrieve("United States", 3)
+        docs = backend.retrieve("United States", POLICY["top_k"])
         if len(docs) != 3 or any(not doc.title.strip() or not doc.text.strip() for doc in docs):
             raise RuntimeError("hybrid_probe_invalid_top3")
     finally:
@@ -563,8 +397,8 @@ def run(args: argparse.Namespace) -> None:
               "prompt_protocol_sha256": hashlib.sha256((INSTRUCTIONS + PROMPT + json.dumps(TOOL, sort_keys=True)).encode()).hexdigest(),
               "thinking": args.thinking, "max_tokens": args.max_tokens, "max_searches": args.max_searches,
               "reasoning_effort": (getattr(args, "reasoning_effort", None) or "high") if args.thinking == "enabled" else None,
-              "questions_sha256": input_sha, "dense_url": DENSE_URL, "rrf_k": 60, "candidate_topn": 20,
-              "assets": {"corpus": asset_signature(CORPUS), "bm25": asset_signature(BM25_DB),
+              "questions_sha256": input_sha, "retriever": retrieval_run_settings(),
+              "assets": {"corpus": asset_signature(CORPUS), "bm25": {"path": str(BM25_INDEX), "signature": asset_signature(BM25_INDEX)},
                          "faiss": {"path": str(FAISS_INDEX), "signature": asset_signature(FAISS_INDEX)},
                          "e5_files": {name: asset_signature(E5_MODEL / name) for name in
                                       ("config.json", "tokenizer.json", "tokenizer_config.json", "vocab.txt",

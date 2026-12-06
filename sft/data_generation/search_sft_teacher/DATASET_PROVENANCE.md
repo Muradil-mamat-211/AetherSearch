@@ -38,15 +38,11 @@ arrive in a short window share one dense HTTP batch; BM25, RRF, evidence
 identity checks, and each trajectory's continuation remain query-specific.
 Batching changes throughput, not the retrieval algorithm or document source.
 
-The dense server is a distinct process, but the **complete hybrid fusion is
-not** served by that port: BM25, RRF, and provenance checks run in the teacher
-process. The published AetherSearch RL retriever also uses an HTTP `/retrieve`
-service and the same `e5_Flat.index` artifact, but its released hybrid server combines normalized scores using a
-weight. It must not be substituted for this RRF pipeline or described as an
-identical retriever. Neither service is live web search.
-The released RL topology and implementation are documented in
-[`configs/retriever_external.yaml`](https://github.com/Muradil-mamat-211/AetherSearch/blob/main/configs/retriever_external.yaml)
-and [`hybrid_retrieval_server.py`](https://github.com/Muradil-mamat-211/AetherSearch/blob/main/runtime_assets/retriever/hybrid_retrieval_server.py).
+In the frozen SFT-2600 release, BM25, RRF and the identity checks ran in the
+teacher controller. New data generation uses the
+[shared RRF service](../../../runtime_assets/retriever/README.md) with the
+Lucene BM25 index and E5/FAISS. Use a fresh generation checkpoint to record
+this service and its evidence distribution.
 
 The model-written SEARCH action is preserved as received after validation;
 the controller does not synthesize search think or query text. For a retrieved

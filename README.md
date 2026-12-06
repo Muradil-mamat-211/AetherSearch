@@ -79,6 +79,8 @@ and dataset payloads remain in their linked Hugging Face repositories.
 ## Highlights
 
 - Multi-turn retrieval with explicit Search and Answer actions.
+- Shared Wiki-18 retrieval for SFT/DPO generation, RL, and evaluation, using
+  Pyserini BM25 and E5/FAISS Top 20 with RRF (`k=60`) to Top 3.
 - Raw outcome-variance filtering focuses updates on high-signal prompts.
 - Retrieval utility is evaluated only after prompt filtering.
 - Search actions receive both immediate and delayed retrieval-based credit.

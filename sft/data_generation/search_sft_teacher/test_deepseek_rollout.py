@@ -950,10 +950,9 @@ class RunnerTests(unittest.TestCase):
         for name in ("config.json", "tokenizer.json", "model.safetensors"):
             (model / name).write_text("fixture", encoding="utf-8")
         assets = {name: True for name in ("uncompressed_wiki18_corpus", "bm25_index",
-                  "faiss_flat_index", "e5_model", "retriever_env", "dense_server_listening")}
+                  "faiss_flat_index", "e5_model", "retriever_env", "retriever_service_verified")}
         with patch.object(runner, "resource_status", return_value=assets), \
              patch.object(runner, "E5_MODEL", model), \
-             patch.object(runner, "dense_process_verified", return_value=True), \
              patch.object(runner, "load_key_file", return_value=KEY), \
              patch.object(runner, "probe_hybrid_retriever") as probe:
             self.assertTrue(self.real_doctor()["ready"])
@@ -982,27 +981,6 @@ class ProvenanceTests(unittest.TestCase):
             runner.probe_hybrid_retriever()
         self.assertTrue(backend.closed)
 
-    def test_dense_candidates_must_match_corpus_backed_table(self):
-        with sqlite3.connect(":memory:") as db:
-            db.execute("CREATE TABLE docs(doc_id TEXT PRIMARY KEY,title TEXT,text TEXT)")
-            db.execute("INSERT INTO docs VALUES ('1','Known','Real passage')")
-            branch = SimpleNamespace(search=lambda *a: [{"doc_id":"1", "title":"Known", "text":"Real passage"}])
-            checked = runner.CheckedDenseBranch(branch, db)
-            self.assertEqual(len(checked.search("query", 1)), 1)
-            branch.search = lambda *a: [{"doc_id":"1", "title":"Known", "text":"Fake passage"}]
-            with self.assertRaisesRegex(RuntimeError, "does_not_match"):
-                checked.search("query", 1)
-
-    def test_dense_missing_or_duplicate_candidates_stop(self):
-        with sqlite3.connect(":memory:") as db:
-            branch = SimpleNamespace(search=lambda *a: [])
-            with self.assertRaisesRegex(RuntimeError, "candidate_count"):
-                runner.CheckedDenseBranch(branch, db).search("query", 20)
-
-    def test_bm25_branch_cannot_silently_return_too_few_candidates(self):
-        branch = SimpleNamespace(search=lambda *a: [], conn=None)
-        with self.assertRaisesRegex(RuntimeError, "bm25_candidate_count"):
-            runner.CheckedBM25Branch(branch).search("query", 20)
 
 
 if __name__ == "__main__":

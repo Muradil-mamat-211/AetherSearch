@@ -51,6 +51,12 @@ field. Retriever batching, request waiting, FAISS options, and thread policy
 likewise come from `runtime.retriever` / `runtime.environment`, not the
 behavioral retriever layer or shell launchers.
 
+`retriever_external.yaml` supplies the common behavioral retriever policy
+for SFT and DPO generation, RL, and evaluation. The hybrid service uses
+BM25 Top 20, E5/FAISS Top 20, RRF `k=60`, and final Top 3.
+`runtime_assets/retriever/retriever_rrf_v1.yaml` is the checksummed release
+snapshot for this policy.
+
 ## Topology Resolution
 
 The hardware profile supplies one topology input. `TopologyPlan` then derives:

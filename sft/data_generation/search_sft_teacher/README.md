@@ -35,14 +35,12 @@ Qwen behavior verification concerns the selected questions; DeepSeek generates
 the visible teacher trajectories. The exported `search_count` describes those
 training trajectories and does not assert an identical Qwen search depth.
 
-Run commands from the AetherSearch repository root. Set
-`AETHERSEARCH_SFT_WORKSPACE` to the absolute directory
-holding `data/`, `models/`, `envs/`, and `code/Search-R1`; it defaults to the
-repository root. The runtime directory may be a different volume from the
-Git checkout. Set `AETHERSEARCH_DENSE_INDEX_PATH` if the released FlatIP index
-is stored elsewhere, and `AETHERSEARCH_STUDENT_TOKENIZER_PATH` if the Qwen
-student tokenizer is stored elsewhere. No runtime assets or credentials are
-committed here.
+Run commands from the AetherSearch repository root. Configure the shared Wiki-18
+corpus, Lucene BM25 index, E5/FAISS FlatIP index and model paths in
+`environment/env.local.sh` using [the external asset instructions](../../../EXTERNAL_ASSETS.md#retriever-assets).
+`AETHERSEARCH_SFT_WORKSPACE` can point to a separate workspace for teacher
+inputs and outputs. Set `AETHERSEARCH_STUDENT_TOKENIZER_PATH` if the student
+tokenizer is stored elsewhere.
 
 ## Production entry point
 
@@ -639,49 +637,18 @@ OS-enforced isolation would be a separate deployment step with non-root
 processes, read-only assets and explicit network rules; provider-side isolation
 requires provider assurances or inference in an environment you control.
 
-These transport restrictions are enabled by the DeepSeek teacher only. The
-older rule-based generation scripts retain their existing retriever defaults.
+The DeepSeek and OpenAI teacher runners both use the shared AetherSearch
+retriever. Its local process loads wiki18, the Lucene BM25 index, the E5 model
+and `e5_Flat.index`. The teacher preflight verifies the local process and
+asset arguments, and reads the RRF settings from `/health`. It also checks the
+FlatIP file size and header. The release SHA-256 checks are documented in
+[external assets](../../../EXTERNAL_ASSETS.md#retriever-assets).
 
-Required assets for the teacher's FlatIP variant of Hybrid-RAG V1 are
-uncompressed wiki18, existing BM25 SQLite index, E5-base-v2,
-`e5_Flat.index`, retriever environment, and a running official dense server
-on `127.0.0.1:8000/retrieve`. No index is auto-built and no resources are
-installed or downloaded. The preflight verifies the listening process's
-explicit corpus/index/model arguments and `--faiss_gpu`, not only that TCP port 8000 is open.
-The default index path is `${AETHERSEARCH_SFT_WORKSPACE}/data/wiki18_faiss/e5_Flat.index`; set
-`AETHERSEARCH_DENSE_INDEX_PATH` before starting the teacher to reuse the RL
-artifact at another absolute path. Preflight requires the RL release artifact's
-64,559,075,373-byte size and `IndexFlatIP` (`IxFI`) header. It does not replace
-the RL release's SHA-256 verification. The checkpoint binds the resolved index
-path, file signature, prompt, tool policy and generator version. A HNSW index
-or old checkpoint cannot silently satisfy this contract.
-It expects the official `search_r1/search/retrieval_server.py` started with:
-
-```text
---index_path ${AETHERSEARCH_SFT_WORKSPACE}/data/wiki18_faiss/e5_Flat.index
---corpus_path ${AETHERSEARCH_SFT_WORKSPACE}/data/wiki18_corpus/wiki-18.jsonl
---retriever_name e5
---retriever_model ${AETHERSEARCH_SFT_WORKSPACE}/models/e5-base-v2
---faiss_gpu
-```
-
-The official Search-R1 server can read this FlatIP index and move it to GPU in
-FP16; unlike the AetherSearch RL server, it does not use its Flat-index
-streaming path. The startup memory profile differs, so verify host and GPU
-capacity before launch. Do not substitute the RL *hybrid* server here: it
-returns already-fused results under a different fusion algorithm.
-Backend launch configuration is trusted local-operator configuration, not a
-cryptographic attestation. Dense candidates and fused documents must exactly
-match the corpus-backed BM25 document table; both branches must return 20
-distinct candidates. RRF scores are independently recomputed. Any backend
-failure stops the run; there is no dense-only or test-evidence fallback.
-When all assets are present, `--doctor` also performs one real local
-`United States` query through BM25 top-20, the official dense server top-20,
-RRF top-3 and corpus-identity checks. `hybrid_retrieval_probe=false` or a
-`retriever_probe_error` means `--run` stops before any paid teacher request.
-The probe reads existing assets and makes one local retrieval request; it
-does not write training data or rebuild an index. A passing probe establishes
-backend operability for that query, not that every future query will succeed.
+`--doctor` uses a real `United States` query to exercise hybrid Top 3. The
+retrieval service verifies that opt-in audit passages match Wiki-18. The teacher
+validates document IDs, branch ranks and RRF scores before adding any search
+result to a trajectory. A failed preflight stops generation before the teacher
+API is called.
 
 Read-only preflight (no paid API requests):
 
@@ -834,35 +801,17 @@ mislabelled file: separately exclude eval question IDs and duplicates.
 An answer string already in the original question is allowed; the question is
 not rewritten or filtered using its hidden label.
 
-The retrieval environment is a separate long-running service plus persistent
-in-process BM25/RRF: the official Search-R1 E5/FAISS FlatIP dense server receives
-HTTP on localhost port 8000, while the teacher process holds the wiki18 BM25
-index and fuses 20 candidates from each branch with RRF(k=60). The teacher
-sends only the chosen query to the port, verifies returned document identity,
-and passes top-3 real passages back to DeepSeek. It is not live web search.
-This follows AetherSearch RL's service/port *topology*, not its released
-min-max weighted fusion algorithm; substituting that RL hybrid server would
-change the SFT evidence distribution. See `DATASET_PROVENANCE.md` for wording
-to accompany generated exports. Pair every published snapshot with the exact
-checkpoint, generator version and dataset manifest used to construct it.
-
-After all corpus, index, model, and environment assets exist, start the dense
-server in its own persistent terminal session. This reads existing assets; it
-does not build or download them. The official server binds port 8000 on all
-interfaces, so ensure host/container networking does not expose it publicly.
+Launch the shared retrieval service in a separate terminal.
 
 ```bash
-cd /path/to/AetherSearch
-export AETHERSEARCH_SFT_WORKSPACE=/path/to/runtime-assets
-tmux new-session -d -s search-sft-dense \
-  'cd "$AETHERSEARCH_SFT_WORKSPACE/code/Search-R1" && exec "$AETHERSEARCH_SFT_WORKSPACE/envs/retriever/bin/python" search_r1/search/retrieval_server.py --index_path "$AETHERSEARCH_SFT_WORKSPACE/data/wiki18_faiss/e5_Flat.index" --corpus_path "$AETHERSEARCH_SFT_WORKSPACE/data/wiki18_corpus/wiki-18.jsonl" --topk 20 --retriever_name e5 --retriever_model "$AETHERSEARCH_SFT_WORKSPACE/models/e5-base-v2" --faiss_gpu'
-python3 -B sft/data_generation/search_sft_teacher/deepseek_rollout.py --doctor
+bash scripts/launch_retriever.sh --retriever-only recipes/rl/train_5x48gb.yaml
 ```
 
-`--doctor` must report `ready=true`, including verified ownership/configuration
-of the dense process. An existing listener on port 8000 is not accepted merely
-because it responds. The 5-field public training rows do not contain service
-metadata; the versioned checkpoint and provenance note carry it separately.
+The service runs BM25 Top 20 and E5/FAISS Top 20 on the literal query, then uses
+RRF (`k=60`) to return three passages. The teacher requests branch ranks for
+each passage and binds the active retriever policy and asset paths in its run
+checkpoint. The [published data provenance](DATASET_PROVENANCE.md) covers the
+retriever used to generate the frozen SFT-2600 release.
 
 Run only when preflight is ready. Replace the input placeholder with your
 actual training QA JSONL. Each line must contain `id`, `question`, a nonempty
@@ -899,9 +848,9 @@ billed by the provider; retries are not guaranteed exactly-once billing.
 default; set it to 1 for the previous serial path. Each trajectory still
 waits for its own tool observation before its next model turn. A future-based
 gateway coalesces searches arriving within the short wait window, then sends
-up to 8 queries in one ordered dense HTTP request. BM25 and RRF remain
-per-query and the main thread owns the SQLite connection and retriever backend.
-This is not Ray and does not silently switch to the AetherSearch RL fusion.
+up to 8 queries in one ordered hybrid HTTP request. BM25 and RRF operate
+per query in the service, which shares its existing retrieval worker pool with
+other clients.
 `--max-api-requests` is one atomic process-wide HTTP-attempt budget, including
 retries across all worker threads. Batching metrics are printed at completion.
 
@@ -943,9 +892,8 @@ The current generator is `controlled_deepseek_teacher_v22_faiss_flat`, using
 `model_generated_candidate_queries_v1`, extraction policy
 `literal_search_substring_v1`, and continuation policy
 `deepseek_chat_history_v2_budgeted_reasoning`, with checkpoint schema
-`deepseek_teacher_checkpoint_v22_faiss_flat`. Existing v1..v21 files are
-not rewritten or migrated. Start a new checkpoint/output path for this policy;
-older checkpoints cannot be resumed or exported through the new
+`deepseek_teacher_checkpoint_v23_shared_rrf`. Use a fresh checkpoint and output
+path for the shared retriever. Earlier checkpoints cannot be resumed or exported through the new
 validator as if they were new-policy data. Existing old checkpoints
 remain readable by `--stats`.
 The compatibility OpenAI generator sharing these prompts is now
@@ -1123,7 +1071,7 @@ AETHERSEARCH_SFT_WORKSPACE=/path/to/runtime-assets PYTHONPATH=sft/data_generatio
 Mocks exist only in offline unit tests in temporary directories. There is no
 mock-RAG CLI option and no test fixture can be selected by a production run.
 API smoke success does not imply full-RAG rollout success. Until real assets
-and the correctly configured dense server are available, `--run` fails before
+and the shared RRF service are available, `--run` fails before
 paid model requests and before dataset/checkpoint creation.
 
 Current primary API references:

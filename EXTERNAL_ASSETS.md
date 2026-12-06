@@ -157,6 +157,11 @@ files. In addition, Retriever startup fails closed unless the corpus passage
 count equals the FAISS vector count and the encoder output dimension equals the
 FAISS dimension.
 
+New runs use the RRF policy in `configs/retriever_external.yaml`. The
+manifest identifies this service configuration through the versioned
+`runtime_assets/retriever/retriever_rrf_v1.yaml` snapshot. The original
+`retriever.yaml` preserves the checksum recorded by historical runs.
+
 ## External Code/Packages
 
 - Installed `verl==0.6.1` was used from the RL environment site-packages.

@@ -8,6 +8,8 @@ from concurrent.futures import Future
 from dataclasses import dataclass
 from typing import Any
 
+from hybrid_retriever_v1 import MAX_BATCH_QUERIES, POLICY
+
 
 @dataclass
 class _Request:
@@ -31,10 +33,10 @@ class BatchedRetrieverClient:
 
 
 class BatchedRetrieverCoordinator:
-    """Only the main thread calls dispatch, so backend SQLite stays thread-local."""
+    """Dispatch grouped HTTP requests from the main thread."""
 
     def __init__(self, backend: Any, *, max_batch_queries: int = 8, batch_wait_ms: float = 5.0) -> None:
-        if not 1 <= max_batch_queries <= 8 or not 0 <= batch_wait_ms <= 20:
+        if not 1 <= max_batch_queries <= MAX_BATCH_QUERIES or not 0 <= batch_wait_ms <= 20:
             raise ValueError("invalid_retriever_batch_limits")
         self.backend = backend
         self.max_batch_queries = max_batch_queries
@@ -48,7 +50,7 @@ class BatchedRetrieverCoordinator:
         return BatchedRetrieverClient(self)
 
     def submit(self, query: str, topk: int) -> Future[Any]:
-        if not isinstance(query, str) or not 1 <= len(query) <= 300 or topk != 3:
+        if not isinstance(query, str) or not 1 <= len(query) <= 300 or topk != POLICY["top_k"]:
             raise ValueError("invalid_batched_retrieval_request")
         future: Future[Any] = Future()
         self.requests.put(_Request(query, topk, future))
@@ -71,9 +73,9 @@ class BatchedRetrieverCoordinator:
         self.max_observed_batch = max(self.max_observed_batch, len(batch))
         try:
             if len(batch) == 1:
-                results = [self.backend.retrieve(batch[0].query, 3)]
+                results = [self.backend.retrieve(first.query, first.topk)]
             else:
-                results = self.backend.retrieve_batch([item.query for item in batch], 3)
+                results = self.backend.retrieve_batch([item.query for item in batch], first.topk)
             if len(results) != len(batch):
                 raise RuntimeError("retrieval_batch_result_count_mismatch")
             for item, docs in zip(batch, results, strict=True):

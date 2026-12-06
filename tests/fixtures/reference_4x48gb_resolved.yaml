@@ -414,7 +414,7 @@ retriever:
   mode: hybrid
   top_k: 3
   server_source: ${AETHERSEARCH_PROJECT_ROOT}/runtime_assets/retriever/hybrid_retrieval_server.py
-  server_config_source: ${AETHERSEARCH_PROJECT_ROOT}/runtime_assets/retriever/retriever.yaml
+  server_config_source: ${AETHERSEARCH_PROJECT_ROOT}/runtime_assets/retriever/retriever_rrf_v1.yaml
   corpus_path: ${AETHERSEARCH_CORPUS_PATH}
   bm25_index_path: ${AETHERSEARCH_BM25_INDEX_PATH}
   dense_index_path: ${AETHERSEARCH_DENSE_INDEX_PATH}
@@ -428,7 +428,8 @@ retriever:
   request_batch_wait_ms: 5.0
   request_batch_max_queries: 256
   timeout_seconds: 180.0
-  fusion_alpha: 0.5
+  fusion_method: rrf
+  rrf_k: 60.0
   bm25_top_n: 20
   dense_top_n: 20
 logging:
@@ -539,7 +540,7 @@ formal:
   reference_tree_sha256: a2cf15da06b06eb84a74182853f9c9a697aa0cce047ff34369b5fb737cdbd08f
   tokenizer_sha256: 22a5d06ea8962e1236779430602bd1871519c4bd0debfaaa53827f252fcb9019
   retriever_index_sha256: 69c98463fdb41fc08737d88513c597725f311c44f7ba6dca4b05d8c7c658d166
-  retriever_config_sha256: 151c3d85d30ca52b68a98b74ae86f5bbf99dc9c16c48e71b7474e40584190c22
+  retriever_config_sha256: 480266016ed3cda3cb6f3f4e6ccb918b38a6c70ccd66e4f24b3c1e896a970651
 runtime_test:
   force_refill_after_initial_pool: false
 algorithm_mode: answer_only_ragen2_mica_ig_v1_singleton_outcome

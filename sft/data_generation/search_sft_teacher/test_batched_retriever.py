@@ -3,6 +3,7 @@
 import io
 import sys
 import unittest
+from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "search_sft_hybrid_
 
 from batched_retriever import BatchedRetrieverCoordinator
 from deepseek_client import APIError, DeepSeekClient, SharedRequestBudget
-from hybrid_retriever_v1 import HybridRetrieverV1
+from hybrid_retriever_v1 import VerifiedHybridRetriever
 from test_deepseek_rollout import FixtureRetriever, KEY
 
 
@@ -95,24 +96,25 @@ class BatchedRetrieverTests(unittest.TestCase):
         self.assertEqual(budget.count, 1)
 
     def test_batched_rrf_matches_individual_retrieval(self):
-        hybrid = HybridRetrieverV1.__new__(HybridRetrieverV1)
-        hybrid.candidate_topn = 20
-        hybrid.rrf_k = 60
+        backend = VerifiedHybridRetriever()
+        self.addCleanup(backend.close)
 
-        def sparse(query, _topn):
-            return [{"doc_id": f"{query}:{i}", "title": f"{query} title {i}",
-                     "text": f"{query} text {i}", "bm25_rank": i} for i in range(1, 21)]
+        def fetch(queries, topk):
+            return [
+                [
+                    {"document": {"id": f"{query}:{rank}", "title": query,
+                                  "text": "wiki18 passage", "bm25_rank": rank},
+                     "score": 1 / (60 + rank)}
+                    for rank in range(1, topk + 1)
+                ]
+                for query in queries
+            ]
 
-        def dense(query, _topn):
-            return [{"doc_id": f"{query}:{i}", "title": f"{query} title {i}",
-                     "text": f"{query} text {i}", "dense_rank": rank}
-                    for rank, i in enumerate(range(20, 0, -1), 1)]
-
-        hybrid.bm25 = SimpleNamespace(search=sparse)
-        hybrid.dense = SimpleNamespace(search=dense,
-                                       search_batch=lambda queries, topn: [dense(query, topn) for query in queries])
-        queries = ["alpha", "beta"]
-        self.assertEqual(hybrid.retrieve_batch(queries, 3), [hybrid.retrieve(query, 3) for query in queries])
+        with patch.object(backend, "_request", side_effect=fetch) as request:
+            queries = ["alpha", "beta"]
+            batched = backend.retrieve_batch(queries, 3)
+            request.assert_called_once_with(queries, 3)
+            self.assertEqual(batched, [backend.retrieve(query, 3) for query in queries])
 
 
 if __name__ == "__main__":

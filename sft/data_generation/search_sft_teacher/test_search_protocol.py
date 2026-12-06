@@ -18,7 +18,8 @@ from controlled_rollout import (ACTION_GUIDANCE, DEEPSEEK_GENERATOR_VERSION, INS
                                 OPENAI_GENERATOR_VERSION, PROMPT, PROMPT_VERSION, QUERY_POLICY_VERSION, SEARCH_ACTION_SOURCE, SEARCH_ACTION_TEMPLATE, TOOL,
                                 SEARCH_EXTRACTION_POLICY, TOOL_POLICY_VERSION, Rejected, extract_search_action, parse_action, rollout)
 from deepseek_client import API_URL, ANSWER_REPAIR_INSTRUCTION, DeepSeekClient
-from deepseek_rollout import SCHEMA, dense_command_matches
+from deepseek_rollout import SCHEMA
+from hybrid_retriever_v1 import retriever_asset_path, retriever_command_matches
 from test_deepseek_rollout import ACTION, FINAL, KEY, ROW, FixtureRetriever, fixture_record, response
 from token_budget import MAX_ACTION_TOKENS, MAX_INFORMATION_TOKENS
 from test_api_20_questions import protocol_statistics
@@ -408,7 +409,7 @@ class SearchProtocolTests(unittest.TestCase):
         self.assertEqual(PROMPT_VERSION, "adaptive_search_v12_faiss_flat")
         self.assertEqual(DEEPSEEK_GENERATOR_VERSION, "controlled_deepseek_teacher_v22_faiss_flat")
         self.assertEqual(TOOL_POLICY_VERSION, "hybrid_only_strict_v10_faiss_flat")
-        self.assertEqual(SCHEMA, "deepseek_teacher_checkpoint_v22_faiss_flat")
+        self.assertEqual(SCHEMA, "deepseek_teacher_checkpoint_v23_shared_rrf")
         record, audit = fixture_record()
         self.assertEqual(record["metadata"]["dense_index"], "e5_Flat.index")
         for key, value in (("prompt_version", PROMPT_VERSION), ("generator_version", DEEPSEEK_GENERATOR_VERSION),
@@ -434,18 +435,19 @@ class SearchProtocolTests(unittest.TestCase):
             with patch.object(controller, "FAISS_FLAT_BYTES", 4), patch.object(controller, "FAISS_INDEX", hnsw):
                 self.assertFalse(controller.faiss_flat_index_ready())
 
-    def test_dense_server_command_requires_flat_index_and_gpu(self):
-        base = ["python", "search_r1/search/retrieval_server.py",
-                "--index_path", str(controller.FAISS_INDEX),
-                "--corpus_path", str(controller.CORPUS),
-                "--retriever_name", "e5",
-                "--retriever_model", str(controller.E5_MODEL)]
-        cwd = controller.WORKSPACE / "code/Search-R1"
-        self.assertTrue(dense_command_matches(base + ["--faiss_gpu"], cwd))
-        self.assertFalse(dense_command_matches(base, cwd))
-        hnsw = base.copy()
-        hnsw[hnsw.index("--index_path") + 1] = "/data/e5_HNSW64.index"
-        self.assertFalse(dense_command_matches(hnsw + ["--faiss_gpu"], cwd))
+    def test_shared_server_command_requires_configured_assets_and_gpu(self):
+        base = ["python", str(retriever_asset_path("server_source")),
+                "--dense-index-path", str(controller.FAISS_INDEX),
+                "--bm25-index-path", str(controller.BM25_INDEX),
+                "--corpus-path", str(controller.CORPUS),
+                "--retriever-name", "e5",
+                "--retriever-model", str(controller.E5_MODEL)]
+        cwd = controller.WORKSPACE
+        self.assertTrue(retriever_command_matches(base + ["--faiss-gpu"], cwd))
+        self.assertFalse(retriever_command_matches(base, cwd))
+        wrong = base.copy()
+        wrong[wrong.index("--dense-index-path") + 1] = "/data/e5_HNSW64.index"
+        self.assertFalse(retriever_command_matches(wrong + ["--faiss-gpu"], cwd))
 
     def test_readme_matches_the_actual_schema_and_versioned_protocol(self):
         readme = (Path(__file__).parent / "README.md").read_text(encoding="utf-8")

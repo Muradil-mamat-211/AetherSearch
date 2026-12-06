@@ -261,11 +261,14 @@ search is needed and emits each visible search or final-answer action. The
 controller executes search actions against the local Hybrid-RAG service and
 inserts only real retrieved passages as `<information>` observations.
 
-The retrieval policy is wiki18 BM25 top-20 plus E5-base-v2 FAISS `IndexFlatIP`
-top-20, fused with RRF (`k=60`) to top-3. There is no synthetic evidence and no
-silent dense-only fallback. Up to `--concurrency` trajectories run in parallel;
-the async gateway batches dense requests without changing per-trajectory turn
-ordering.
+New teacher trajectories use the same
+[retrieval service](../runtime_assets/retriever/README.md) as DPO generation
+and RL. Each literal query retrieves wiki18 Pyserini/Lucene BM25 Top 20 and
+E5-base-v2 FAISS FlatIP Top 20. RRF uses `k=60` and returns three passages
+with ranks for the teacher audit. The gateway batches requests while each
+trajectory waits for its own observation before advancing. The
+[published SFT-2600 provenance](data_generation/search_sft_teacher/DATASET_PROVENANCE.md)
+records the original data-generation implementation.
 
 Run from the repository root after configuring the external assets and a
 verified QA JSONL containing `id`, `question`, `golden_answers`, `data_source`,

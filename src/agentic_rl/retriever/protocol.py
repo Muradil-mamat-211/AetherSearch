@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
@@ -54,3 +56,9 @@ def parse_retrieval_payload(
             )
         parsed.append(tuple(documents))
     return RetrievalResponse(tuple(parsed))
+
+
+def normalize_query_for_exact_repeat(value: str) -> str:
+    normalized = unicodedata.normalize("NFKC", str(value)).strip()
+    collapsed = re.sub(r"\s+", " ", normalized)
+    return collapsed.casefold()

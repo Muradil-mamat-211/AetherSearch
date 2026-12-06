@@ -5,12 +5,13 @@ retriever:
   mode: hybrid
   top_k: 3
   server_source: ${AETHERSEARCH_PROJECT_ROOT}/runtime_assets/retriever/hybrid_retrieval_server.py
-  server_config_source: ${AETHERSEARCH_PROJECT_ROOT}/runtime_assets/retriever/retriever.yaml
+  server_config_source: ${AETHERSEARCH_PROJECT_ROOT}/runtime_assets/retriever/retriever_rrf_v1.yaml
   corpus_path: ${AETHERSEARCH_CORPUS_PATH}
   bm25_index_path: ${AETHERSEARCH_BM25_INDEX_PATH}
   dense_index_path: ${AETHERSEARCH_DENSE_INDEX_PATH}
   dense_encoder_path: ${AETHERSEARCH_DENSE_ENCODER_PATH}
   dense_encoder_name: e5
-  fusion_alpha: 0.5
+  fusion_method: rrf
+  rrf_k: 60.0
   bm25_top_n: 20
   dense_top_n: 20

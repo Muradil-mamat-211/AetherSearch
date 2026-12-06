@@ -8,7 +8,6 @@ import hashlib
 import json
 import os
 import re
-import socket
 import sqlite3
 import sys
 import time
@@ -20,18 +19,23 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "search_sft_hybrid_v1"))
 from answer_utils import canonicalize_answer, evidence_support_status, normalize_answer
+from hybrid_retriever_v1 import (
+    POLICY, VerifiedHybridRetriever, retrieval_run_settings, retriever_asset_path,
+    retriever_process_verified,
+)
 from token_budget import MAX_SEARCH_TURNS, BudgetError, student_budget
 
 
 WORKSPACE = Path(os.environ.get("AETHERSEARCH_SFT_WORKSPACE", str(Path(__file__).resolve().parents[3]))).expanduser().resolve()
 API_URL = "https://api.openai.com/v1/responses"
-DENSE_URL = "http://127.0.0.1:8000/retrieve"
-CORPUS = WORKSPACE / "data/wiki18_corpus/wiki-18.jsonl"
-BM25_DB = WORKSPACE / "data/bm25_index/wiki18_bm25_fts5.db"
-FAISS_INDEX = Path(os.environ.get("AETHERSEARCH_DENSE_INDEX_PATH", str(WORKSPACE / "data/wiki18_faiss/e5_Flat.index"))).expanduser().resolve()
+CORPUS = retriever_asset_path("corpus_path")
+BM25_INDEX = retriever_asset_path("bm25_index_path")
+FAISS_INDEX = retriever_asset_path("dense_index_path")
 FAISS_FLAT_BYTES = 64_559_075_373
-E5_MODEL = WORKSPACE / "models/e5-base-v2"
-RETRIEVER_ENV = WORKSPACE / "envs/retriever"
+E5_MODEL = retriever_asset_path("dense_encoder_path")
+RETRIEVER_PYTHON = Path(os.environ.get(
+    "AETHERSEARCH_RETRIEVER_PYTHON", str(WORKSPACE / "envs/retriever/bin/python")
+)).expanduser()
 PROMPT_VERSION = "adaptive_search_v12_faiss_flat"
 DEEPSEEK_GENERATOR_VERSION = "controlled_deepseek_teacher_v22_faiss_flat"
 CONTINUATION_POLICY_VERSION = "deepseek_chat_history_v2_budgeted_reasoning"
@@ -328,7 +332,7 @@ def rollout(row: dict[str, Any], client: Any, retriever: Any, max_searches: int)
         if normalize(query) in {normalize(q) for q in queries}:
             raise Rejected("duplicate_query")
         started = time.perf_counter()
-        docs = retriever.retrieve(query, topk=3)
+        docs = retriever.retrieve(query, topk=POLICY["top_k"])
         stage_times[-1]["retrieval_seconds"] = time.perf_counter() - started
         if len(docs) != 3:
             raise RuntimeError("Hybrid-RAG did not return exactly three docs")
@@ -444,22 +448,18 @@ def faiss_flat_index_ready() -> bool:
 def resource_status() -> dict[str, Any]:
     resources = {
         "uncompressed_wiki18_corpus": CORPUS.is_file() and CORPUS.stat().st_size > 0,
-        "bm25_index": BM25_DB.is_file() and BM25_DB.stat().st_size > 0,
+        "bm25_index": BM25_INDEX.is_dir() and any(BM25_INDEX.iterdir()),
         "faiss_flat_index": faiss_flat_index_ready(),
         "e5_model": E5_MODEL.is_dir() and any(E5_MODEL.iterdir()),
-        "retriever_env": RETRIEVER_ENV.is_dir() and (RETRIEVER_ENV / "bin/python").exists(),
+        "retriever_env": RETRIEVER_PYTHON.is_file(),
         "model_api_key_set": bool(os.environ.get("OPENAI_API_KEY")),
     }
-    try:
-        with socket.create_connection(("127.0.0.1", 8000), timeout=1):
-            resources["dense_server_listening"] = True
-    except OSError:
-        resources["dense_server_listening"] = False
+    resources["retriever_service_verified"] = retriever_process_verified()
     return resources
 
 
 def asset_signature(path: Path) -> dict[str, int] | None:
-    if not path.is_file():
+    if not path.exists():
         return None
     stat = path.stat()
     return {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
@@ -473,9 +473,7 @@ def run(args: argparse.Namespace) -> None:
         raise SystemExit("--model, --questions and --db are required for --run")
     if not args.questions.is_file():
         raise SystemExit(f"questions file missing: {args.questions}")
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "search_sft_hybrid_v1"))
-    from hybrid_retriever_v1 import HybridRetrieverV1
-    retriever = HybridRetrieverV1(auto_build_bm25=False, dense_url=DENSE_URL, candidate_topn=20)
+    retriever = VerifiedHybridRetriever()
     client = ResponsesClient(args.model, os.environ["OPENAI_API_KEY"])
     args.db.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(args.db)
@@ -490,9 +488,10 @@ def run(args: argparse.Namespace) -> None:
         "prompt_protocol_sha256": hashlib.sha256((INSTRUCTIONS + PROMPT + json.dumps(TOOL, sort_keys=True)).encode()).hexdigest(),
         "questions": str(args.questions.resolve()),
         "max_searches": args.max_searches,
+        "retriever": retrieval_run_settings(),
         "assets": {
             "corpus": asset_signature(CORPUS),
-            "bm25": asset_signature(BM25_DB),
+            "bm25": {"path": str(BM25_INDEX), "signature": asset_signature(BM25_INDEX)},
             "faiss": {"path": str(FAISS_INDEX), "signature": asset_signature(FAISS_INDEX)},
             "e5_config": asset_signature(E5_MODEL / "config.json"),
         },
